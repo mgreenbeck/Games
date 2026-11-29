@@ -413,7 +413,7 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
-const WALK_SP = 240;                                  // on-foot reference speed, px/s
+const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
 const VEH_TURN_R = { pickup: 62, humvee: 78 };        // car turning circle (front-wheel steering)
 const wrapA = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
@@ -443,7 +443,7 @@ function wreckVehicle() {
     P.veh = null; enterVehicle(down); P.inv = 2.5;
     banner('Back in the ' + VEHICLES[down].name.toLowerCase() + '!', 1.8, '#fff');
   } else {                                                 // pickup gone: on foot, crew keeps every gun
-    P.veh = null; P.inv = 2.5; P.vehLost = true; P.rebuild = 0;
+    P.veh = null; P.inv = 2.5; P.vehLost = true; P.rebuild = 0; P.ftx = P.x; P.fty = P.y; P.fsp = 0;
     banner('On foot! Grab 8 🔧 to rebuild the truck', 2, '#fff');
   }
 }
@@ -488,9 +488,21 @@ function driveVehicle(dt) {
   const moved = Math.hypot(P.x - ox, P.y - oy); P.walk += moved * 0.08; if (id === 'tank') P.tread += moved;
   if (id !== 'harrier') { P.wheel = (P.wheel || 0) + P.vsp * dt; }
 }
+function walkPlayer(dt) {                            // on foot: walk toward your thumb's target at a real pace
+  if (P.ftx === undefined) { P.ftx = P.x; P.fty = P.y; }
+  const max = WALK_SP * (P.hero.sens / 1.5) * (1 + 0.12 * pk('speed'));
+  const dx = P.ftx - P.x, dy = P.fty - P.y, d = Math.hypot(dx, dy);
+  const want = d < 2 ? 0 : max * Math.min(1, d / 40);           // ease to a stop as you arrive
+  P.fsp = (P.fsp || 0) + clamp(want - (P.fsp || 0), -max * 10 * dt, max * 7 * dt);
+  const step = Math.min(d, P.fsp * dt);
+  if (d > 0.01) { P.x = clamp(P.x + dx / d * step, 14, W - 14); P.y = clamp(P.y + dy / d * step, 60, H - 24); }
+  P.walk += step * 0.08;
+}
 function drawVehTarget(now) {
-  if (!P.veh || P.vtx === undefined) return;
-  const d = Math.hypot(P.vtx - P.x, P.vty - P.y); if (d < 30) return;
+  const tx = P.veh ? P.vtx : P.ftx, ty = P.veh ? P.vty : P.fty;
+  if (tx === undefined) return;
+  const d = Math.hypot(tx - P.x, ty - P.y); if (d < (P.veh ? 30 : 18)) return;
+  if (!P.veh) { const a = Math.min(0.4, (d - 18) / 60); ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(tx, ty, 6 + Math.sin(now / 150), 0, TAU); ctx.stroke(); return; }
   const a = Math.min(0.55, (d - 30) / 80), pr = 9 + Math.sin(now / 150) * 2;
   ctx.strokeStyle = `rgba(255,210,63,${a})`; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(P.vtx, P.vty, pr, 0, TAU); ctx.stroke();
@@ -1332,10 +1344,7 @@ cv.addEventListener('pointermove', e => {
   if (!touching || e.pointerId !== pid || state !== 'play') return;
   const s = P.hero.sens * (P.veh ? 1.15 : 1 + 0.15 * pk('speed')), dx = (e.clientX - lx) * s, dy = (e.clientY - ly) * s;
   if (P.veh) { P.vtx = clamp((P.vtx ?? P.x) + dx, 24, W - 24); P.vty = clamp((P.vty ?? P.y) + dy, 80, H - 30); }
-  else {
-    P.x = clamp(P.x + dx, 14, W - 14); P.y = clamp(P.y + dy, 60, H - 24);
-    P.walk += Math.hypot(dx, dy) * 0.08;
-  }
+  else { P.ftx = clamp((P.ftx ?? P.x) + dx, 14, W - 14); P.fty = clamp((P.fty ?? P.y) + dy, 60, H - 24); }
   lx = e.clientX; ly = e.clientY;
 });
 function release(e) { if (e.pointerId === pid) { touching = false; pid = null; sliding = -1; } }
@@ -2083,7 +2092,7 @@ function step(dt) {
     if (lowCD <= 0 && P.mates.length && ((P.veh && P.veh.hp < P.veh.maxhp * 0.3) || (!P.veh && P.hp <= 1))) { const m = pick(P.mates); mateSay(m, pick(CREW[m.slot].low)); lowCD = rnd(14, 20); banterCD = 4; }
     stepWeather(dt);
     if (!P.veh && !P.vehLost && P.lvl >= MAX_GUN && teamMaxed()) enterVehicle(0);
-    if (P.veh) driveVehicle(dt);
+    if (P.veh) driveVehicle(dt); else walkPlayer(dt);
     P.lastX = P.x; P.lastY = P.y;
     { const g = GUNS[effLvl()].id; runStats.gunTime[g] = (runStats.gunTime[g] || 0) + dt; }
     if (perkT > 0) { perkT -= dt; if (perkT <= 0) offerPerks(); }
@@ -2941,7 +2950,8 @@ function draw(now) {
     }
     for (const z of zs) if (z.boss) drawBoss(z, now);
     if (state === 'play' && driveBy) drawCar(driveBy, now);
-    if (state === 'play' && P.veh) { drawVehTarget(now); drawVehicle(now); }
+    if (state === 'play') drawVehTarget(now);
+    if (state === 'play' && P.veh) drawVehicle(now);
     if (state === 'play') for (const m of P.mates) {
       drawSurvivor(m.x, m.y, P.veh ? 0.9 : 1.2, m.aim, m.col, lockGun || chLock() || m.lvl || 1, m.walk, m.muzzle, m.look);
       if (m.reload > 0 && !P.veh) reloadRing(m.x, m.y, 20, 1 - m.reload / (m.reloadMax || 1), m.col);
