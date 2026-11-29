@@ -413,6 +413,7 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
+const GAME_VERSION = 'v2.1';                          // bump with every update (shown on the pick-your-survivor screen)
 const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
 const VEH_TURN_R = { pickup: 62, humvee: 78 };        // car turning circle (front-wheel steering)
@@ -3109,6 +3110,7 @@ function draw(now) {
     const L = menuLayout();
     text('DEAD THUMB', W / 2, L.titleY, Math.min(44, W * 0.105), GOO, 'center', 900);
     text('pick your survivor', W / 2, L.titleY + 22, 13, 'rgba(255,255,255,.6)', 'center', 600);
+    text(GAME_VERSION, W - 10, H - 10, 11, 'rgba(255,255,255,.55)', 'right', 800);
     L.cards.forEach((b, i) => drawCard(b, i, now));
     const fs = Math.min(13, W * 0.034);
     ['👍 Drag anywhere to move · auto-aim & fire', '✋ Lift to pause · 💥 double-tap = grenade', '🔫 Gun parts unlock 18 guns · P = partner']
