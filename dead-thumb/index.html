@@ -413,7 +413,7 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
-const GAME_VERSION = 'v2.1';                          // bump with every update (shown on the pick-your-survivor screen)
+const GAME_VERSION = 'v2.2';                          // bump with every update (shown on the pick-your-survivor screen)
 const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
 const VEH_TURN_R = { pickup: 62, humvee: 78 };        // car turning circle (front-wheel steering)
@@ -672,6 +672,40 @@ const CREW_PICS = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 CREW.forEach((c, i) => { c.img = CREW_PICS[i]; });
 CREW.forEach((c, i) => { if (c.img) { const im = new Image(); im.src = c.img; CREW_IMG[i] = im; } });
 let crewCard = null, crewQueue = [], banterCD = 4, lowCD = 10;
+/* ---- call-ins you earn: each unlocks at a level and gets its own intro card ---- */
+const SPECIALS = [
+  { id: 'dog', lvl: 2, icon: '🐕', name: 'SERGEANT BISCUIT', role: 'K-9 GUARD DOG · UNLOCKED', from: '🦴 Retired from the police force (asked to leave)', col: '#ffd23f',
+    bio: 'Bit a mailman in 2019 and has been on the run ever since. Now he only bites zombies. Mostly. Will absolutely eat your sandwich.',
+    quote: 'Woof. (Translation: you\'re next.)', statNames: ['BITE', 'LOYALTY', 'GOOD BOY'], stats: [9, 10, 11] },
+  { id: 'air', lvl: 3, icon: '✈️', name: 'CAPT. "SKYBOX" McGRATH', role: 'CLOSE AIR SUPPORT · UNLOCKED', from: '🛩 Somewhere above you, eating beef jerky', col: '#9ec9ff',
+    bio: 'Has never once landed on the first try. Calls every bomb "a little treat." Flies with a hula-girl bobblehead and zero chill.',
+    quote: 'Danger close? Buddy, I AM danger close.', statNames: ['BOOM', 'AIM', 'PATIENCE'], stats: [10, 7, 1] },
+  { id: 'drive', lvl: 4, icon: '🚗', name: 'LIL\' TOOTSIE & THE EASTSIDE BOYZ', role: 'DRIVE-BY CREW · UNLOCKED', from: '🌮 Parked outside the taco truck since 2009', col: '#ff3df2',
+    bio: 'Three homies, one lowrider, zero insurance. Gold rims, hydraulics, and a back seat full of Hot Cheetos. They only roll out if you call ahead AND Venmo gas money. Tootsie\'s grandma still thinks he\'s at Bible study.',
+    quote: 'We pull up, we bounce, we BLAST... then we get tacos. Respect the drip, fool.', statNames: ['DRIP', 'AIM', 'BOUNCE'], stats: [11, 3, 10] }
+];
+const SPECIAL_IMG = [];
+const SPECIAL_PICS = [];   // portraits by ChatGPT: dog, airstrike, drive-by
+SPECIALS.forEach((sp, k) => { if (SPECIAL_PICS[k]) { const im = new Image(); im.src = SPECIAL_PICS[k]; SPECIAL_IMG[k] = im; } });
+const spUnlocked = id => !!(P && P.unl && P.unl[id]);
+function checkUnlocks(silent) {
+  P.unl = P.unl || {};
+  SPECIALS.forEach((sp, k) => {
+    if (!P.unl[sp.id] && bossCount + 1 >= sp.lvl) {
+      P.unl[sp.id] = 1;
+      if (!silent) { crewQueue.push(100 + k); banner(sp.icon + ' ' + (sp.id === 'drive' ? 'DRIVE-BY' : sp.id === 'air' ? 'AIRSTRIKE' : 'GUARD DOG') + ' UNLOCKED!', 2, sp.col); }
+    }
+  });
+}
+function drawSpecialPortrait(k, x, y, S, now) {
+  const sp = SPECIALS[k];
+  ctx.save(); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, S, S, 14 * S / 100); else ctx.rect(x, y, S, S); ctx.clip();
+  if (SPECIAL_IMG[k] && SPECIAL_IMG[k].complete && SPECIAL_IMG[k].naturalWidth) { ctx.drawImage(SPECIAL_IMG[k], x, y, S, S); ctx.restore(); return; }
+  const g = ctx.createLinearGradient(x, y, x, y + S); g.addColorStop(0, shade(sp.col, -0.4)); g.addColorStop(1, '#0a0b0e'); ctx.fillStyle = g; ctx.fillRect(x, y, S, S);
+  const gl = ctx.createRadialGradient(x + S / 2, y + S / 2, 4, x + S / 2, y + S / 2, S * 0.6); gl.addColorStop(0, 'rgba(255,255,255,.25)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = gl; ctx.fillRect(x, y, S, S);
+  ctx.font = `${S * 0.55}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sp.icon, x + S / 2, y + S / 2 + Math.sin((now || 0) / 300) * S * 0.03); ctx.textBaseline = 'alphabetic';
+  ctx.restore();
+}
 function drawPortrait(i, x, y, S, now) {
   const c = CREW[i], u = S / 100;
   ctx.save(); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, S, S, 14 * u); else ctx.rect(x, y, S, S); ctx.clip();
@@ -747,14 +781,15 @@ function wrapLines(str, maxW, size, weight) {
   if (line) out.push(line); return out;
 }
 function drawCrewCard(now) {
-  const cc = crewCard, c = CREW[cc.i], fade = cc.out ? Math.max(0, 1 - cc.ot / 0.3) : Math.min(1, cc.t / 0.35);
+  const cc = crewCard, isSp = cc.i >= 100, c = isSp ? SPECIALS[cc.i - 100] : CREW[cc.i], fade = cc.out ? Math.max(0, 1 - cc.ot / 0.3) : Math.min(1, cc.t / 0.35);
   ctx.save(); ctx.globalAlpha = fade;
   overlay(0.8);
-  const cw = Math.min(350, W - 28), ps = Math.min(cw - 60, 190, H * 0.3), ch = Math.min(H - 40, ps + 330), x = W / 2 - cw / 2, y = Math.max(20, H / 2 - ch / 2 + (1 - fade) * 30);
+  const cw = Math.min(350, W - 28), extra = Math.max(0, wrapLines(c.bio, cw - 36, 13).length - 3) * 17 + Math.max(0, wrapLines(c.quote, cw - 40, 13, 700).length - 1) * 17,
+    ps = Math.min(cw - 60, 190, H * 0.3 - extra * 0.5), ch = Math.min(H - 40, ps + 330 + extra), x = W / 2 - cw / 2, y = Math.max(20, H / 2 - ch / 2 + (1 - fade) * 30);
   ctx.fillStyle = '#121418'; ctx.strokeStyle = c.col; ctx.lineWidth = 2.5;
   ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, cw, ch, 20); else ctx.rect(x, y, cw, ch); ctx.fill(); ctx.stroke();
-  text('NEW SIDEKICK JOINED', W / 2, y + 28, 12, c.col, 'center', 900);
-  drawPortrait(cc.i, W / 2 - ps / 2, y + 40, ps, now);
+  text(isSp ? 'NEW CALL-IN UNLOCKED' : 'NEW SIDEKICK JOINED', W / 2, y + 28, 12, c.col, 'center', 900);
+  if (isSp) drawSpecialPortrait(cc.i - 100, W / 2 - ps / 2, y + 40, ps, now); else drawPortrait(cc.i, W / 2 - ps / 2, y + 40, ps, now);
   ctx.strokeStyle = c.col; ctx.lineWidth = 2; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(W / 2 - ps / 2, y + 40, ps, ps, 14 * ps / 100); ctx.stroke();
   let yy = y + 40 + ps + 30;
   text(c.name, W / 2, yy, Math.min(20, (cw - 20) / c.name.length * 1.7), '#fff', 'center', 900); yy += 20;
@@ -762,11 +797,11 @@ function drawCrewCard(now) {
   text(c.from, W / 2, yy, 12, 'rgba(255,255,255,.65)', 'center', 600); yy += 22;
   for (const ln of wrapLines(c.bio, cw - 36, 13)) { text(ln, W / 2, yy, 13, 'rgba(255,255,255,.85)', 'center', 600); yy += 17; }
   yy += 6;
-  ['AIM', 'GRIT', 'SPEED'].forEach((lb, k) => {
-    const bx = x + 70, bw = cw - 100;
+  (c.statNames || ['AIM', 'GRIT', 'SPEED']).forEach((lb, k) => {
+    const bx = x + (c.statNames ? 92 : 70), bw = cw - (c.statNames ? 116 : 100);
     text(lb, x + 24, yy + 4, 10, 'rgba(255,255,255,.6)', 'left', 900);
     ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(bx, yy - 4, bw, 8);
-    ctx.fillStyle = c.col; ctx.fillRect(bx, yy - 4, bw * c.stats[k] / 10 * Math.min(1, cc.t * 1.6), 8); yy += 15;
+    ctx.fillStyle = c.col; ctx.fillRect(bx, yy - 4, bw * Math.min(1, c.stats[k] / 10) * Math.min(1, cc.t * 1.6), 8); if (c.stats[k] > 10 && cc.t > 0.7) text('MAX+', bx + bw - 2, yy - 6, 8, '#fff', 'right', 900); yy += 15;
   });
   yy += 10;
   for (const ln of wrapLines('"' + c.quote + '"', cw - 40, 13, 700)) { ctx.font = `italic 700 13px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText(ln, W / 2, yy); yy += 17; }
@@ -1245,7 +1280,7 @@ function cheatButtons() {
 function jumpLevel(L) {                       // cheat: skip straight to any level (zone, difficulty and boss line up)
   L = Math.max(1, L);
   zs.length = 0; eb.length = 0; gas.length = 0; pb.length = 0; boss = null; bonus = null;
-  bossCount = L - 1; zone = (L - 1) % ZONES.length; makeDecos();
+  bossCount = L - 1; zone = (L - 1) % ZONES.length; makeDecos(); checkUnlocks(true);
   gtime = (L - 1) * 70; bossT = 45; spawnT = 1;
   pumpWin = Math.floor(gtime / 120) + 1; pumpNext = gtime + rnd(15, 120); fartNext = gtime + rnd(25, 60);
   cheated = true; levelClipT = 0.3; cheatPanel = false;
@@ -1264,10 +1299,11 @@ const volPill = () => pill('vol', W / 2 + 6, Math.max(H / 2 + 290, H - 64), 144,
 function specialBtns() {
   const w = (W - 48) / 3, y = H / 2 + 112;
   const st = (cd, busy) => busy ? 'ACTIVE' : cd > 0 ? Math.ceil(cd) + 's' : 'READY';
+  const lk = id => '🔒 LEVEL ' + SPECIALS.find(q => q.id === id).lvl;
   return [
-    Object.assign(pill('driveby', 12, y, w, 60, '🚗 DRIVE-BY', '#ff3df2', crewReady()), { sub: st(crewCD, driveBy || crewPending > 0) }),
-    Object.assign(pill('airstrike', 24 + w, y, w, 60, '✈️ AIRSTRIKE', '#9ec9ff', airCD <= 0 && !air && airPending <= 0), { sub: st(airCD, air || airPending > 0) }),
-    Object.assign(pill('dog', 36 + 2 * w, y, w, 60, '🐕 GUARD DOG', '#ffd23f', dogCD <= 0 && !dog && dogPending <= 0), { sub: st(dogCD, dog || dogPending > 0) })];
+    Object.assign(pill('driveby', 12, y, w, 60, '🚗 DRIVE-BY', '#ff3df2', spUnlocked('drive') && crewReady()), { sub: spUnlocked('drive') ? st(crewCD, driveBy || crewPending > 0) : lk('drive') }),
+    Object.assign(pill('airstrike', 24 + w, y, w, 60, '✈️ AIRSTRIKE', '#9ec9ff', spUnlocked('air') && airCD <= 0 && !air && airPending <= 0), { sub: spUnlocked('air') ? st(airCD, air || airPending > 0) : lk('air') }),
+    Object.assign(pill('dog', 36 + 2 * w, y, w, 60, '🐕 GUARD DOG', '#ffd23f', spUnlocked('dog') && dogCD <= 0 && !dog && dogPending <= 0), { sub: spUnlocked('dog') ? st(dogCD, dog || dogPending > 0) : lk('dog') })];
 }
 function drawSpecial(b) {
   ctx.fillStyle = b.solid ? b.col : 'rgba(255,255,255,.05)'; ctx.strokeStyle = b.solid ? b.col : 'rgba(255,255,255,.25)'; ctx.lineWidth = 2;
@@ -1297,14 +1333,17 @@ function handleBtn(id) {
   if (id.startsWith('gun')) { setLock(+id.slice(3)); return false; }
   if (id === 'enter') { state = 'menu'; arp([196, 247, 294, 392], 0.08, 0.06, 'triangle'); return false; }   // the tap also unlocks audio, so the menu music starts right away
   if (id === 'airstrike') {
+    if (!spUnlocked('air')) { blip(140, 0.12, 0.05); banner('🔒 Unlocks at level ' + SPECIALS.find(q => q.id === 'air').lvl, 1.4, '#aaa'); return false; }
     if (airCD > 0 || air || airPending > 0) { blip(140, 0.12, 0.05); return false; }
     airPending = 1.2; airCD = AIR_CD; banner('📻 Airstrike called in — thumb down!', 2, '#9ec9ff'); blip(1500, 0.1, 0.05); setTimeout(() => blip(1500, 0.1, 0.05), 160); return false;
   }
   if (id === 'dog') {
+    if (!spUnlocked('dog')) { blip(140, 0.12, 0.05); banner('🔒 Unlocks at level ' + SPECIALS.find(q => q.id === 'dog').lvl, 1.4, '#aaa'); return false; }
     if (dogCD > 0 || dog || dogPending > 0) { blip(140, 0.12, 0.05); return false; }
     dogPending = 0.8; dogCD = DOG_CD; banner('🐕 Releasing the dog — thumb down!', 2, '#ffd23f'); return false;
   }
   if (id === 'driveby') {
+    if (!spUnlocked('drive')) { blip(140, 0.12, 0.05); banner('🔒 Unlocks at level ' + SPECIALS.find(q => q.id === 'drive').lvl, 1.4, '#aaa'); return false; }
     if (!crewReady()) { blip(140, 0.12, 0.05); return false; }
     crewPending = 1.9; crewCD = 60; earlyClip = false; runStats.driveBys++;   // your clip kicks in 1s before the car shows
     for (let k = 0; k < 4; k++) setTimeout(() => blip(k % 2 ? 1300 : 1600, 0.09, 0.05, 0, 'sine'), k * 110);
@@ -1869,7 +1908,7 @@ function killZ(z) {
     setTimeout(() => boom(0.5, 1.1), 1250);
     bloodBurst(z.x, z.y, z.hx, z.hy, 70, 400);
     shake(0.8, 16); flashT = 0.25; buzz(300); boom(0.35, 0.6);
-    eb.length = 0; boss = null; bossT = 50; bossCount++;
+    eb.length = 0; boss = null; bossT = 50; bossCount++; checkUnlocks();
     if (P.veh) pu.push({ x: clamp(z.x - 60, 16, W - 16), y: z.y + 20, k: 'V', t: 0 }, { x: clamp(z.x + 60, 16, W - 16), y: z.y + 20, k: 'V', t: 0 });
     pu.push(...[['G', -40], ['H', 0], ['B', 40], ['A', -20], ['G', 20], ['P', 0]].map(([k, dx], i) => ({ x: clamp(z.x + dx, 16, W - 16), y: z.y + (i === 3 ? 40 : 0), k, t: Math.random() * 6 })));
     banner(z.name + ' DOWN!  +' + pts.toLocaleString(), 2, '#ffe14d');
