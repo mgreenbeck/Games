@@ -59,6 +59,7 @@ try {
   customOff = localStorage.getItem('deadthumb_custom') === '0';
   heroIdx = clamp(+(localStorage.getItem('deadthumb_hero') ?? 1) || 0, 0, 2);
   const vl = (k, d) => { const v = localStorage.getItem(k); return v === null ? d : clamp(+v, 0, 1); };
+  pcMode = localStorage.getItem('deadthumb_pc') === '1';
   volM = vl('deadthumb_volM', 1); volS = vl('deadthumb_volS', 1); volC = vl('deadthumb_volC', 1);
 } catch (e) {}
 function save() {
@@ -68,6 +69,7 @@ function save() {
     localStorage.setItem('deadthumb_music', musicOff ? '0' : '1');
     localStorage.setItem('deadthumb_custom', customOff ? '0' : '1');
     localStorage.setItem('deadthumb_hero', heroIdx);
+    localStorage.setItem('deadthumb_pc', pcMode ? '1' : '0');
     localStorage.setItem('deadthumb_volM', volM); localStorage.setItem('deadthumb_volS', volS); localStorage.setItem('deadthumb_volC', volC);
   } catch (e) {}
 }
@@ -412,7 +414,8 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
-const GAME_VERSION = 'v2.7';                          // bump with every update (shown on the pick-your-survivor screen)
+const GAME_VERSION = 'v2.8';
+let pcMode = false, pcPause = false;                  // PC mode: the game plays without holding the mouse down                          // bump with every update (shown on the pick-your-survivor screen)
 const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
 const VEH_TURN_R = { pickup: 62, humvee: 78 };        // car turning circle (front-wheel steering)
@@ -1651,7 +1654,8 @@ function reset() {
   makeDecos();
 }
 function startGame() {
-  reset(); state = 'play'; idle = 0; beginLevel();
+  reset(); state = 'play'; idle = 0; pcPause = false;
+  if (pcMode) setTimeout(() => banner('💻 PC MODE · Esc = pause · G = grenade', 2, '#7dff4d'), 2600); beginLevel();
   banner('ZONE 1 · ' + ZONES[0].name, 2, '#fff');
   banner('Here they come…', 1.4, SKIN);
   if (challenge) banner('📅 DAILY: ' + challenge.name, 2.4, '#4dc3ff');
@@ -1692,10 +1696,11 @@ function menuLayout() {
   return { titleY, cards, instrY, legendY, pillsY, start };
 }
 function menuExtras(L) {
-  const w = Math.min(120, (W - 40) / 3), y = L.pillsY - 50, x0 = W / 2 - 1.5 * w - 8;
-  return [Object.assign(pill('daily', x0, y, w, 40, dailyOn ? '📅 DAILY ✓' : '📅 DAILY', dailyOn ? '#4dc3ff' : '#888', dailyOn), { fs: 12 }),
-          Object.assign(pill('stats', x0 + w + 8, y, w, 40, '📊 STATS', '#ffd23f'), { fs: 12 }),
-          Object.assign(pill('vol', x0 + 2 * (w + 8), y, w, 40, '🎚 VOLUME', '#4dc3ff'), { fs: 12 })];
+  const g = 6, w = Math.min(110, (W - 24 - 3 * g) / 4), y = L.pillsY - 50, x0 = W / 2 - 2 * w - 1.5 * g, fs = w < 95 ? 10.5 : 12;
+  return [Object.assign(pill('daily', x0, y, w, 40, dailyOn ? '📅 DAILY ✓' : '📅 DAILY', dailyOn ? '#4dc3ff' : '#888', dailyOn), { fs }),
+          Object.assign(pill('stats', x0 + w + g, y, w, 40, '📊 STATS', '#ffd23f'), { fs }),
+          Object.assign(pill('vol', x0 + 2 * (w + g), y, w, 40, '🎚 VOLUME', '#4dc3ff'), { fs }),
+          Object.assign(pill('pc', x0 + 3 * (w + g), y, w, 40, pcMode ? '💻 PC: ON' : '💻 PC: OFF', pcMode ? '#7dff4d' : '#888', pcMode), { fs })];
 }
 function drawStats() {
   overlay(0.85);
@@ -1727,7 +1732,7 @@ function buttons() {
   if (state === 'over') { if (performance.now() - overT < 900) return []; const L = overLayout(); return [L.again, L.heroes, ...soundPills(L.pillsY)]; }
   if (state === 'play' && crewCard && !crewCard.out) return [pill('crewOk', 0, 0, W, H, '', '#fff')];
   if (state === 'play' && perkChoice) return perkCards();
-  if (state === 'play' && idle >= 0.25) return cheatPanel ? cheatButtons() : [...soundPills(H / 2 + 62), ...specialBtns(), cheatsPill(), volPill()];
+  if (state === 'play' && idle >= 0.25) return cheatPanel ? cheatButtons() : [...soundPills(H / 2 + 62), ...specialBtns(), cheatsPill(), volPill(), pcPill()];
   return [];
 }
 const VOL_ROWS = [['🎵 MUSIC', 'volM', GOO_SAFE()], ['🔊 SOUND EFFECTS', 'volS', '#4dc3ff'], ['🎤 MY SOUNDS', 'volC', '#ff9d3d']];
@@ -1787,8 +1792,10 @@ function setLock(k) {
   blip(k ? 880 : 520, 0.08, 0.05);
 }
 const crewReady = () => crewCD <= 0 && !driveBy && crewPending <= 0;
-const cheatsPill = () => pill('cheats', W / 2 - 150, Math.max(H / 2 + 290, H - 64), 144, 40, '⚙️ CHEATS', '#ffd23f');
-const volPill = () => pill('vol', W / 2 + 6, Math.max(H / 2 + 290, H - 64), 144, 40, '🎚 VOLUME', '#4dc3ff');
+const pRowW = () => Math.min(120, (W - 36) / 3), pRowY = () => Math.max(H / 2 + 290, H - 64);
+const cheatsPill = () => Object.assign(pill('cheats', W / 2 - 1.5 * pRowW() - 6, pRowY(), pRowW(), 40, '⚙️ CHEATS', '#ffd23f'), { fs: 12 });
+const volPill = () => Object.assign(pill('vol', W / 2 - pRowW() / 2, pRowY(), pRowW(), 40, '🎚 VOLUME', '#4dc3ff'), { fs: 12 });
+const pcPill = () => Object.assign(pill('pc', W / 2 + pRowW() / 2 + 6, pRowY(), pRowW(), 40, pcMode ? '💻 PC: ON' : '💻 PC: OFF', pcMode ? '#7dff4d' : '#888', pcMode), { fs: 12 });
 function specialBtns() {
   const w = (W - 48) / 3, y = H / 2 + 112;
   const st = (cd, busy) => busy ? 'ACTIVE' : cd > 0 ? Math.ceil(cd) + 's' : 'READY';
@@ -1814,6 +1821,12 @@ function handleBtn(id) {
   if (id === 'statsBack') { state = 'menu'; blip(440, 0.06, 0.04); return false; }
   if (id === 'crewOk') { if (crewCard && crewCard.t > 0.45) { crewCard.out = true; blip(660, 0.06, 0.04); return true; } return false; }
   if (id.startsWith('perk')) { takePerk(+id.slice(4)); return true; }   // pick, then keep playing with that same touch
+  if (id === 'pc') {
+    pcMode = !pcMode; save(); blip(pcMode ? 880 : 440, 0.08, 0.05);
+    banner(pcMode ? '💻 PC MODE ON — move the mouse, no clicking needed' : '👍 PC MODE OFF — hold to play', 2, pcMode ? '#7dff4d' : '#fff');
+    if (pcMode && state === 'play') banner('Esc / P = pause · G or right-click = grenade', 2, '#ffd23f');
+    return false;
+  }
   if (id === 'vol') { volPanel = true; blip(660, 0.06, 0.04); return false; }
   if (id === 'volBack') { volPanel = false; blip(440, 0.06, 0.04); return false; }
   if (id === 'cheats') { cheatPanel = true; jumpLv = bossCount + 2; blip(660, 0.06, 0.04); return false; }
@@ -1866,14 +1879,31 @@ cv.addEventListener('pointerdown', e => {
   if (hit) { if (!handleBtn(hit.id)) return; lastDown = 0; }
   else if (state === 'menu' || state === 'title') return;
   else if (state === 'over') { if (now - overT < 900) return; startGame(); lastDown = 0; }
+  else if (state === 'play' && pcMode && e.pointerType === 'mouse') {
+    if (pcPause || idle >= 0.25) { pcPause = false; idle = 0; lastDown = 0; return; }   // click to resume
+    if (e.button === 2) { useGrenade(); return; }
+    if (now - lastDown < 300) useGrenade();
+    lastDown = now; pcAim(x, y); return;
+  }
   else if (state === 'play') { if (touching) return; if (now - lastDown < 300) useGrenade(); }
   if (state !== 'play') return;
   lastDown = now;
   pid = e.pointerId; touching = true; lx = x; ly = y;
   try { cv.setPointerCapture(pid); } catch (_) {}
 }, { passive: false });
+function pcAim(x, y) {
+  if (P.veh) { P.vtx = clamp(x, 24, W - 24); P.vty = clamp(y, 80, H - 30); }
+  else { P.ftx = clamp(x, 14, W - 14); P.fty = clamp(y, 60, H - 24); }
+}
+window.addEventListener('keydown', e => {
+  if (!pcMode || state !== 'play') return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape' || k === 'p') { pcPause = !(pcPause || idle >= 0.25) ; if (!pcPause) idle = 0; else { touching = false; idle = 1; } e.preventDefault(); }
+  else if (k === 'g' && !pcPause && idle < 0.25) { useGrenade(); e.preventDefault(); }
+});
 cv.addEventListener('pointermove', e => {
   if (sliding >= 0) { if (e.pointerId === pid) volSet(sliding, e.clientX); return; }
+  if (pcMode && e.pointerType === 'mouse') { if (state === 'play' && !pcPause && idle < 0.25) pcAim(e.clientX, e.clientY); return; }
   if (!touching || e.pointerId !== pid || state !== 'play') return;
   const s = P.hero.sens * (P.veh ? 1.15 : 1 + 0.15 * pk('speed')), dx = (e.clientX - lx) * s, dy = (e.clientY - ly) * s;
   if (P.veh) { P.vtx = clamp((P.vtx ?? P.x) + dx, 24, W - 24); P.vty = clamp((P.vty ?? P.y) + dy, 80, H - 30); }
@@ -1884,7 +1914,7 @@ function release(e) { if (e.pointerId === pid) { touching = false; pid = null; s
 cv.addEventListener('pointerup', release);
 cv.addEventListener('pointercancel', release);
 cv.addEventListener('lostpointercapture', release);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { touching = false; pid = null; idle = 1; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { touching = false; pid = null; idle = 1; pcPause = true; } });
 document.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('resize', resize);
 
@@ -3644,12 +3674,12 @@ function draw(now) {
         text('Cheat runs don\'t save your best score', W / 2, H - 18, 10, 'rgba(255,255,255,.45)', 'center', 600);
       } else {
         text('PAUSED', W / 2, H / 2 - 20, 34, '#fff', 'center', 900);
-        text('Put your thumb back down to keep moving', W / 2, H / 2 + 14, 14, 'rgba(255,255,255,.75)', 'center', 500);
-        text('Double-tap = grenade', W / 2, H / 2 + 36, 13, PU_COL.B, 'center', 700);
+        text(pcMode ? 'Click anywhere or press Esc to keep playing' : 'Put your thumb back down to keep moving', W / 2, H / 2 + 14, 14, 'rgba(255,255,255,.75)', 'center', 500);
+        text(pcMode ? 'G, right-click or double-click = grenade' : 'Double-tap = grenade', W / 2, H / 2 + 36, 13, PU_COL.B, 'center', 700);
         for (const b of soundPills(H / 2 + 62)) drawPill(b);
         for (const b of specialBtns()) drawSpecial(b);
         text('specials recharge: drive-by 60s · airstrike 75s · dog 90s', W / 2, H / 2 + 190, 10, 'rgba(255,255,255,.45)', 'center', 600);
-        drawPill(cheatsPill()); drawPill(volPill());
+        drawPill(cheatsPill()); drawPill(volPill()); drawPill(pcPill());
         const cy = cheatsPill().y, gy = (H / 2 + 200 + cy) / 2;     // empty spot to rest your thumb
         ctx.strokeStyle = 'rgba(125,255,77,.25)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(W / 2, gy, Math.min(34, (cy - H / 2 - 200) / 2 - 4), 0, TAU); ctx.stroke(); ctx.setLineDash([]);
         text('👍 thumb here to keep playing', W / 2, gy + 4, 11, 'rgba(255,255,255,.45)', 'center', 700);
@@ -3713,7 +3743,7 @@ function loop(now) {
   if (state !== 'play') { crewCard = null; crewQueue.length = 0; }
   if (state === 'play' && (perkChoice || (crewCard && !crewCard.out))) { idle = 0; }
   else if (state === 'play') {
-    if (touching) { idle = 0; cheatPanel = false; volPanel = false; } else idle += dt;
+    if (touching || (pcMode && !pcPause)) { idle = 0; cheatPanel = false; volPanel = false; } else idle += dt;
     if (idle < 0.25) safe(step, dt);
   } else {
     safe(step, dt);
