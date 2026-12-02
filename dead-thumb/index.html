@@ -413,7 +413,7 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
-const GAME_VERSION = 'v2.5';                          // bump with every update (shown on the pick-your-survivor screen)
+const GAME_VERSION = 'v2.6';                          // bump with every update (shown on the pick-your-survivor screen)
 const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
 const VEH_TURN_R = { pickup: 62, humvee: 78 };        // car turning circle (front-wheel steering)
@@ -554,7 +554,7 @@ function hurtProps(x, y, R, dmg) {
 function lootCar(p) {
   p.looted = true; p.search = 0;
   const pool = ['G', 'G', 'H', 'B', 'A', 'F'];
-  if (P.mates.length < crewMax() && Math.random() < 0.3) pool.push('P', 'P');
+  if (canAddMate() && Math.random() < 0.3) pool.push('P', 'P');
   for (let i = 0; i < 2 + (Math.random() < 0.35 ? 1 : 0); i++) pu.push({ x: clamp(p.x + rnd(-30, 30), 16, W - 16), y: p.y + rnd(-10, 25), k: pick(pool), t: Math.random() * 6 });
   score += 250; floatText(p.x, p.y - 40, '🔍 FOUND SUPPLIES! +250', '#ffd23f'); arp([659, 784, 988], 0.06, 0.05);
 }
@@ -578,6 +578,7 @@ function zTarget(z) {
 /* ---- level script ---- */
 function beginLevel() {
   const L = bossCount + 1;
+  if (P) P.newLvl = false;
   levelT = 0; mission = null;
   lvPlan = { mission: L >= 2 ? pick(['rescue', 'defend', 'rescue', 'defend', null]) : null, mini: L >= 2 ? (L % 2 ? 'screamer' : 'tank') : null };
   missionDone = !lvPlan.mission; miniDone = !lvPlan.mini;
@@ -609,7 +610,7 @@ function endMission(ok) {
     const s = M.sv;
     if (ok) {
       score += 3000; banner('🎉 RESCUED! +3,000', 2.2, '#7dff4d'); floatText(s.x, s.y - 30, "You're a hero!", '#7dff4d');
-      const pool = ['H', 'A', 'G', 'G', 'B']; if (P.mates.length < crewMax()) pool.push('P');
+      const pool = ['H', 'A', 'G', 'G', 'B']; if (canAddMate()) pool.push('P');
       pool.forEach((k, i) => pu.push({ x: clamp(s.x + (i - 2.5) * 22, 16, W - 16), y: s.y - 20, k, t: Math.random() * 6 }));
       arp([523, 659, 784, 1047, 1319], 0.07, 0.06);
     } else { banner('💀 Survivor lost…', 2, '#ff6b6b'); bloodBurst(s.x, s.y, 0, 0, 30, 220); }
@@ -1321,9 +1322,12 @@ function drawBubbles() {
   }
 }
 const crewMax = () => challenge && challenge.id === 'nocrew' ? 0 : Math.min(CREW_CAP, MAX_MATES + Math.max(0, P.mateLvl - 1));   // +1 per loop
+const isNewMate = () => P.mates.length >= (P.peak || 0);          // more sidekicks than you've ever had = a brand-new one
+const canAddMate = () => P.mates.length < crewMax() && (!isNewMate() || !P.newLvl);   // only 1 brand-new sidekick per level; replacements are free
 function addMate(msg) {
   const slot = MATE_SLOTS.findIndex((_, i) => !P.mates.some(m => m.slot === i));
   if (slot < 0) return false;
+  if (isNewMate()) { if (P.newLvl) return false; P.newLvl = true; P.peak = P.mates.length + 1; }
   const [ox] = MATE_SLOTS[slot], side = ox < 0 ? -1 : 1;
   P.mates.push({ slot, lvl: 1, ammo: magOf(1), reloadMax: 1, reload: 0, side, x: clamp(P.x + ox * 1.3, 12, W - 12), y: H + 40, join: 0.7, aim: -Math.PI / 2, fireT: 0.8, walk: 0, muzzle: 0, tgt: null, col: MATE_COL[slot], look: MATE_LOOKS[slot] });
   P.met = P.met || {};
@@ -1411,7 +1415,7 @@ function stepHeli(dt) {
     c.prog = clamp(c.prog + (near ? dt / 4 : -dt / 10), 0, 1);
     if (near && Math.random() < 0.1) blip(600 + c.prog * 600, 0.04, 0.03);
     if (c.prog >= 1) {
-      for (const [k, dx, dy] of [['G', -30, -20], ['G', 30, -20], ['H', 0, 30], ['B', -30, 30], [P.mates.length < crewMax() ? 'P' : 'A', 30, 30]]) pu.push({ x: clamp(c.x + dx, 16, W - 16), y: c.y + dy, k, t: Math.random() * 6 });
+      for (const [k, dx, dy] of [['G', -30, -20], ['G', 30, -20], ['H', 0, 30], ['B', -30, 30], [canAddMate() ? 'P' : 'A', 30, 30]]) pu.push({ x: clamp(c.x + dx, 16, W - 16), y: c.y + dy, k, t: Math.random() * 6 });
       score += 500; floatText(c.x, c.y - 30, '+500 SUPPLIES!', '#ffd23f'); burst(c.x, c.y, '#c9a227', 20, 200, 4);
       arp([523, 659, 784, 1047], 0.06, 0.06); runStats.crates++; crate = null; heliT = rnd(60, 90);
     } else if (c.life <= 0) { banner('Supply crate lost…', 1.4, '#ff6b6b'); crate = null; heliT = rnd(60, 90); }
@@ -2437,7 +2441,7 @@ function killZ(z) {
     const drop = k => pu.push({ x: clamp(z.x, 16, W - 16), y: clamp(z.y, 30, H - 30), k, t: Math.random() * 6 });
     const r = Math.random();
     if (r < 0.6) { drop('G'); if (bonus) bonus.parts++; }
-    else if (r < 0.72 && P.mates.length < crewMax()) drop('P');
+    else if (r < 0.72 && canAddMate()) drop('P');
     else if (r < 0.78) drop('H');
     return;
   }
@@ -2450,7 +2454,7 @@ function killZ(z) {
   else if (r < 0.096 * m) drop('A');
   else if (r < 0.106 * m) drop('F');
   else if (r < 0.124 * m) drop('H');                    // medkits a bit more often
-  else if (r < 0.132 * m) drop(P.mates.length < crewMax() ? 'P' : 'B');
+  else if (r < 0.132 * m) drop(canAddMate() ? 'P' : 'B');
 }
 function collect(p) {
   buzz(20); if (++pickups % 10 === 0) playClip('ring', 0.9, true);   // every 10th pickup
@@ -2467,7 +2471,7 @@ function collect(p) {
         const restart = Math.min(P.mateLvl, MAX_GUN);                         // each loop you restart one gun higher: pistol, then revolver, then dual pistols…
         P.gx = 0; P.mateLvl++; P.lvl = restart; P.fireT = 0; P.ammo = magOf(restart); P.reload = 0;
         crewUpgrade();
-        if (crewMax() > MAX_MATES && P.mates.length < crewMax()) { addMate('NEW SIDEKICK!'); banner(`New sidekick joined! Crew size ${crewMax()}`, 1.6, PU_COL.P); }
+        if (crewMax() > MAX_MATES && canAddMate()) { addMate('NEW SIDEKICK!'); banner(`New sidekick joined! Crew size ${crewMax()}`, 1.6, PU_COL.P); }
         floatText(P.x, P.y - 34, 'BACK TO THE ' + GUNS[restart].name, '#fff');
         banner('CREW UPGRADE!', 1.6, PU_COL.P); banner('Every sidekick moves up a gun', 1.6, '#fff');
         banner('You start over with the ' + GUNS[restart].name.toLowerCase(), 1.4, '#fff');
@@ -2514,7 +2518,8 @@ function collect(p) {
   }
   else if (p.k === 'A') { P.armor = 3; say('ARMOR'); arp([660, 880, 1320], 0.05, 0.06, 'triangle'); }
   else if (p.k === 'P') {
-    if (P.mates.length < crewMax() && addMate()) banner(`Partner jumped in! (${P.mates.length}/${crewMax()})`, 1.4, PU_COL.P);
+    if (canAddMate() && addMate()) banner(`Partner jumped in! (${P.mates.length}/${crewMax()})`, 1.4, PU_COL.P);
+    else if (P.mates.length < crewMax() && P.newLvl) { score += 500; floatText(P.x, P.y - 40, '+500 · next sidekick joins next level', PU_COL.P); }
     else { score += 500; say('+500'); }
   }
   else if (p.k === 'F') { P.freeze = FREEZE_TIME; say('FREEZE!'); blip(1400, 0.6, 0.06, 300, 'sine'); }
