@@ -413,7 +413,7 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
-const GAME_VERSION = 'v2.4';                          // bump with every update (shown on the pick-your-survivor screen)
+const GAME_VERSION = 'v2.5';                          // bump with every update (shown on the pick-your-survivor screen)
 const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
 const VEH_TURN_R = { pickup: 62, humvee: 78 };        // car turning circle (front-wheel steering)
@@ -788,10 +788,10 @@ function stepMap(dt, d) {
     }
   }
   for (const p of props) if (p.k === 'car' && p.loot && !p.looted) {
-    const near = !P.veh && rectDist(P, p) < 26;
-    if (near && (P.fsp || 0) < 25) { p.search = (p.search || 0) + dt; if (p.search >= 2.2) lootCar(p); }
-    else p.search = Math.max(0, (p.search || 0) - dt * 0.6);
-    p.nearP = near;
+    const dd = P.veh ? 999 : rectDist(P, p), touching = dd < 16;   // pressed up against the car
+    if (touching) { p.search = (p.search || 0) + dt; if (p.search >= 2.2) lootCar(p); }
+    else p.search = 0;                                      // stepped away: start over
+    p.nearP = dd < 70;
   }
   if (corr) {
     const l = corrL(), r = corrR(), hr = P.veh ? hitR() : 14;
@@ -943,7 +943,7 @@ function drawMapTop(now) {
       ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, TAU); ctx.stroke();
       ctx.strokeStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(p.x, p.y, R, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, p.search / 2.2)); ctx.stroke();
       text('🔍 SEARCHING…', p.x, p.y - R - 8, 11, '#ffd23f', 'center', 900);
-    } else text('hold still to search', p.x, p.y - R - 8, 10, 'rgba(255,255,255,.75)', 'center', 800);
+    } else text('touch the car to search', p.x, p.y - R - 8, 10, 'rgba(255,255,255,.8)', 'center', 800);
   }
   if (mission && mission.kind === 'rescue') {
     const s = mission.sv;
