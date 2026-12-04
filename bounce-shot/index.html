@@ -66,7 +66,7 @@ h2{font-family:Bungee,sans-serif;font-weight:400;font-size:32px;line-height:1.05
   <p>Fire a stream of balls. Smash the bricks. Wreck every robot.</p>
   <div class="grid" id="grid"></div>
   <button class="big" id="bEndless">Endless mode</button>
-  <div class="how">Pull down anywhere to aim, let go to fire.<br>Grab + rings for extra balls. Steel never breaks.</div>
+  <div class="how">Touch where you want to shoot, let go to fire.<br>Grab + rings for extra balls. Steel never breaks.</div>
 </div></div>
 <div class="ov" id="ovWin"><div class="card">
   <h2>Cleared!</h2>
@@ -90,18 +90,18 @@ const $=id=>document.getElementById(id);
 // Grid: 9 columns. '.' empty, '#' steel, 1-9 / A-Z brick hp (A=10), R robot, + extra ball
 // b balls per shot, s shots, rh robot hp, m moving robots [x,y,x2,y2,speed]
 const LEVELS=[
-{n:'First volley',b:3,s:3,rh:2,g:['.........','....R....','.........','..11111..']},
-{n:'Brick wall',b:5,s:3,rh:3,g:['.........','..R...R..','.........','222222222']},
-{n:'Bank it',b:5,s:3,rh:3,g:['R........','.........','######...','.........','...333333']},
-{n:'Steel cup',b:6,s:3,rh:4,g:['.........','..#.R.#..','..#...#..','..#####..','.........','.2.....2.']},
-{n:'Power up',b:3,s:4,rh:5,g:['.R.....R.','.........','.4444444.','...+.+...','.........','..+...+..']},
-{n:'Fortress',b:8,s:4,rh:6,g:['.........','.##...##.','.#5R5R5#.','.#55555#.','.........','....+....']},
-{n:'Zigzag',b:6,s:4,rh:5,g:['R........','######...','.........','...######','........R','.........','33333....']},
-{n:'Checkers',b:8,s:4,rh:8,g:['.R.R.R.R.','1.2.3.2.1','.4.5.4.5.','2.3.4.3.2','.........','..+...+..']},
-{n:'Vault',b:10,s:4,rh:10,g:['#########','#R.....R#','#.......#','#99...99#','#.......#','###...###','.........','...+++...']},
-{n:'Gauntlet',b:10,s:5,rh:12,g:['.........','..R...R..','.666.666.','.........','#.#.#.#.#','.........','.+.....+.'],m:[[40,260,320,260,1]]},
-{n:'Pinball',b:10,s:4,rh:10,g:['....R....','.#.....#.','...#.#...','R...7...R','...#.#...','.#.....#.','.........','..+...+..']},
-{n:'Big one',b:12,s:5,rh:15,g:['RAAAAAAAR','.........','#.#####.#','.........','.9.9.9.9.','.........','..+.+.+..']}
+{n:'First volley',b:8,s:3,rh:3,g:['.........','....R....','.........','..11111..']},
+{n:'Brick wall',b:12,s:3,rh:4,g:['.........','..R...R..','.........','222222222']},
+{n:'Bank it',b:12,s:3,rh:4,g:['R........','.........','######...','.........','...333333']},
+{n:'Steel cup',b:15,s:3,rh:6,g:['.........','..#.R.#..','..#...#..','..#####..','.........','.2.....2.']},
+{n:'Power up',b:8,s:4,rh:8,g:['.R.....R.','.........','.4444444.','...+.+...','.........','..+...+..']},
+{n:'Fortress',b:20,s:4,rh:9,g:['.........','.##...##.','.#5R5R5#.','.#55555#.','.........','....+....']},
+{n:'Zigzag',b:15,s:4,rh:8,g:['R........','######...','.........','...######','........R','.........','33333....']},
+{n:'Checkers',b:20,s:4,rh:12,g:['.R.R.R.R.','1.2.3.2.1','.4.5.4.5.','2.3.4.3.2','.........','..+...+..']},
+{n:'Vault',b:25,s:4,rh:15,g:['#########','#R.....R#','#.......#','#99...99#','#.......#','###...###','.........','...+++...']},
+{n:'Gauntlet',b:25,s:5,rh:18,g:['.........','..R...R..','.666.666.','.........','#.#.#.#.#','.........','.+.....+.'],m:[[40,260,320,260,1]]},
+{n:'Pinball',b:25,s:4,rh:15,g:['....R....','.#.....#.','...#.#...','R...7...R','...#.#...','.#.....#.','.........','..+...+..']},
+{n:'Big one',b:30,s:5,rh:22,g:['RAAAAAAAR','.........','#.#####.#','.........','.9.9.9.9.','.........','..+.+.+..']}
 ];
 const hpChar=n=>n<=9?String(n):String.fromCharCode(55+Math.min(35,n));
 let save={u:1,s:{},eb:0};
@@ -128,7 +128,7 @@ function genLevel(k){const r=rng(k*7919+13),rows=8+Math.min(5,k>>1),g=[];
     if(i<rows-2&&v<.05+.01*Math.min(k,6))s+='#';else if(v<.48)s+=hpChar(1+Math.floor(r()*(3+k*2)));else if(v<.53&&i>2)s+='+';else s+='.'}g.push(s)}
   const nr=2+Math.min(3,k>>1);for(let i=0,t=0;i<nr&&t<200;t++){const row=Math.floor(r()*(rows-3)),col=Math.floor(r()*9);
     if(g[row][col]==='R')continue;g[row]=g[row].slice(0,col)+'R'+g[row].slice(col+1);i++}
-  return{n:'Endless',b:6+k*2,s:4,rh:4+k*2,g}}
+  return{n:'Endless',b:15+k*4,s:4,rh:6+k*3,g}}
 
 // ---------- state
 let lv=0,L,bricks,foes,picks,shots,nb,balls=[],queue=0,qt=0,vf=0,volley=false,firstX=null,tx=180,tdx=180,
@@ -183,21 +183,22 @@ function win(){mode='win';balls=[];queue=0;volley=false;const st=shots>=2?3:shot
   $('winTxt').textContent=fired===1?'One volley, total wreck.':`Done in ${fired} shots.`+(st<3?' Fewer shots earns more stars.':'');
   setTimeout(()=>$('ovWin').classList.add('on'),400);[660,880,1100].forEach((f,i)=>setTimeout(()=>beep(f,.15,'square',.05),i*90))}
 
-// ---------- input: pull down anywhere, aim goes the opposite way, always upward
+// ---------- input: aim straight at your finger, let go to fire
 const MINA=.12;
-function setAim(e){const dx=aim.sx-e.clientX,dy=aim.sy-e.clientY,d=Math.hypot(dx,dy);
-  if(d<24||dy>-6){aim.ok=false;return}aim.ok=true;
-  let a=Math.atan2(dy,dx);a=Math.max(-Math.PI+MINA,Math.min(-MINA,a));ang=a}
+const toArena=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-ox)/sc,y:(e.clientY-r.top-oy)/sc}};
+function setAim(e){const p=toArena(e),dx=p.x-tx,dy=p.y-TY;
+  if(dy>-14){aim.ok=false;return}aim.ok=true;
+  ang=Math.max(-Math.PI+MINA,Math.min(-MINA,Math.atan2(dy,dx)))}
 cv.addEventListener('pointerdown',e=>{initAudio();if(mode!=='play'||volley||shots<=0)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  aim={sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY,ok:false}});
-cv.addEventListener('pointermove',e=>{if(!aim)return;aim.x=e.clientX;aim.y=e.clientY;setAim(e)});
+  aim={ok:false};setAim(e)});
+cv.addEventListener('pointermove',e=>{if(!aim)return;setAim(e)});
 cv.addEventListener('pointerup',()=>{if(!aim)return;const ok=aim.ok;aim=null;if(ok)fire()});
 cv.addEventListener('pointercancel',()=>aim=null);
 addEventListener('keydown',e=>{if(mode!=='play')return;if(e.key==='ArrowLeft')ang=Math.max(-Math.PI+MINA,ang-.02);if(e.key==='ArrowRight')ang=Math.min(-MINA,ang+.02);if(e.key===' '||e.key==='Enter'){initAudio();fire()}});
 
 // ---------- update
 function physics(){
-  if(queue>0&&++qt>=4){qt=0;queue--;balls.push({x:tx,y:TY,vx:Math.cos(ang)*SPD,vy:Math.sin(ang)*SPD,tr:[]})}
+  if(queue>0&&++qt>=3){qt=0;queue--;balls.push({x:tx,y:TY,vx:Math.cos(ang)*SPD,vy:Math.sin(ang)*SPD,tr:[]})}
   for(const f of foes){if(f.sp){const t=(Math.sin(time*f.sp+f.ph)+1)/2;f.x=f.x0+(f.x1-f.x0)*t;f.y=f.y0+(f.y1-f.y0)*t}}
   for(const b of balls){for(let k=0;k<SUB;k++)step(b,true);
     for(const p of picks)if(p.on&&Math.hypot(p.x-b.x,p.y-b.y)<R+PR){p.on=0;nb++;hud();pops.push({x:p.x,y:p.y,l:1});beep(900,.12,'triangle',.06,1400)}
@@ -266,7 +267,7 @@ function draw(){ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#1b1715';ctx.fillRe
   for(const p of pops){ctx.globalAlpha=Math.max(0,p.l);ctx.fillStyle='#fff';ctx.font='800 14px Rubik,sans-serif';ctx.fillText('+1 ball',p.x,p.y)}ctx.globalAlpha=1;
   ctx.fillStyle='rgba(246,239,225,.7)';ctx.font='600 13px Rubik,sans-serif';
   if(volley&&vf>360)ctx.fillText((vf>660?'4':'2')+'× speed',AW/2,AH-40);
-  if(lv===0&&mode==='play'&&fired===0&&!aim){ctx.font='600 15px Rubik,sans-serif';ctx.fillText('Pull down anywhere, then let go',AW/2,AH-70)}}
+  if(lv===0&&mode==='play'&&fired===0&&!aim){ctx.font='600 15px Rubik,sans-serif';ctx.fillText('Touch where to aim, then let go',AW/2,AH-70)}}
 function loop(){update();draw();requestAnimationFrame(loop)}
 
 // ---------- menus
