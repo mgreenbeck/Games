@@ -192,8 +192,11 @@ function setAim(e){const p=toArena(e),dx=p.x-tx,dy=p.y-TY;
 cv.addEventListener('pointerdown',e=>{initAudio();if(mode!=='play'||volley||shots<=0)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}
   aim={ok:false};setAim(e)});
 cv.addEventListener('pointermove',e=>{if(!aim)return;setAim(e)});
-cv.addEventListener('pointerup',()=>{if(!aim)return;const ok=aim.ok;aim=null;if(ok)fire()});
-cv.addEventListener('pointercancel',()=>aim=null);
+// fire on release; phones sometimes send cancel instead of up near screen edges, so treat every kind of release the same
+const release=()=>{if(!aim)return;const ok=aim.ok;aim=null;if(ok)fire()};
+['pointerup','pointercancel','lostpointercapture','touchend','touchcancel'].forEach(t=>cv.addEventListener(t,release));
+addEventListener('pointerup',release);addEventListener('touchend',release);
+cv.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});cv.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{if(mode!=='play')return;if(e.key==='ArrowLeft')ang=Math.max(-Math.PI+MINA,ang-.02);if(e.key==='ArrowRight')ang=Math.min(-MINA,ang+.02);if(e.key===' '||e.key==='Enter'){initAudio();fire()}});
 
 // ---------- update
