@@ -8,6 +8,7 @@ One-thumb phone games, each a single self-contained HTML file.
 | Dead Thumb | [`dead-thumb/`](dead-thumb/) | Zombie shooter with gun progression (homing missiles included), pistol partners, vehicles up to a Harrier jet (real steering, headlights, wrecks drop you back a ride), six sidekicks with profile cards and banter, hordes, moon phases and fog levels, maxable perks, volume sliders, and extra sounds |
 | Orbit Flip | [`orbit-flip/`](orbit-flip/) | Tap to flip between two rings, grab stars, dodge spikes |
 | Frost Blast | [`frost-blast/`](frost-blast/) | Winter block puzzle: drag ice blocks onto an 8×8 board, clear rows and columns, combos and frozen gifts |
+| Bounce Shot | [`bounce-shot/`](bounce-shot/) | Ricochet puzzle shooter: drag back to aim, bank shots off walls to hit robots behind cover; 12 levels with stars, then Endless mode |
 
 `index.html` at the root is the games page: a Play button and Share and Copy link buttons for each game, plus a button to share the whole page.
 
