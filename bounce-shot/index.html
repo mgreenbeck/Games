@@ -272,7 +272,9 @@ function hitRect(b,q){const cx=Math.max(q.x,Math.min(b.x,q.x+q.w)),cy=Math.max(q
     if(m===l)reflect(b,-1,0,l+R);else if(m===rr)reflect(b,1,0,rr+R);else if(m===t)reflect(b,0,-1,t+R);else reflect(b,0,1,bt+R)}
   return true}
 function hitCircle(b,x,y,rad){const dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy);if(d<R+rad&&d>0){reflect(b,dx/d,dy/d,R+rad-d);return true}return false}
-function unflat(b){if(Math.abs(b.vy)<1.1){b.vy=b.vy<0?-1.1:1.1;const s=Math.hypot(b.vx,b.vy);b.vx*=SPD/s;b.vy*=SPD/s}}
+// keep balls from getting stuck sliding flat or bouncing straight up and down forever
+function unflat(b,real){let f=false;if(Math.abs(b.vy)<1.1){b.vy=b.vy<0?-1.1:1.1;f=true}if(Math.abs(b.vx)<.7){b.vx=(b.vx<0||(b.vx===0&&real&&Math.random()<.5)?-1:1)*(.7+(real?Math.random()*.5:.25));f=true}
+  if(f){const s=Math.hypot(b.vx,b.vy);b.vx*=SPD/s;b.vy*=SPD/s}}
 function step(b,real){b.x+=b.vx/SUB;b.y+=b.vy/SUB;let hit=false;const dmg=b.heavy?2:1;
   if(b.x<R){b.x=R;b.vx=Math.abs(b.vx);hit=true}else if(b.x>AW-R){b.x=AW-R;b.vx=-Math.abs(b.vx);hit=true}
   if(b.y<R){b.y=R;b.vy=Math.abs(b.vy);hit=true}
@@ -288,7 +290,7 @@ function step(b,real){b.x+=b.vx/SUB;b.y+=b.vy/SUB;let hit=false;const dmg=b.heav
   // bounce pad: a short springy strip on the floor that gives some falling balls a second chance
   if(real&&pad.on&&pad.a>.5&&b.vy>0&&b.y>=PADY-R&&b.y<PADY+6&&b.x>pad.x-R&&b.x<pad.x+PADW+R){
     b.y=PADY-R;const a=-Math.PI/2+(b.x-(pad.x+PADW/2))/(PADW/2)*.9+(Math.random()-.5)*.15;b.vx=Math.cos(a)*SPD;b.vy=Math.sin(a)*SPD;pad.fl=1;S.pad();hit=true}
-  if(hit){unflat(b);if(real&&b.split){b.split=0;splitBall(b)}}return hit}
+  if(hit){unflat(b,real);if(real&&b.split){b.split=0;splitBall(b)}}return hit}
 function splitBall(b){if(balls.length>900)return;for(const d of[-.4,.4]){const a=Math.atan2(b.vy,b.vx)+d;
   newBalls.push({x:b.x,y:b.y,vx:Math.cos(a)*SPD,vy:Math.sin(a)*SPD,tr:[],heavy:b.heavy,inside:new Set()})}burst(b.x,b.y,'#8fd3ff',4)}
 let newBalls=[];
@@ -385,7 +387,10 @@ function update(){time+=1/60;frame++;
   let reps=!volley?1:vf>660?4:vf>360?2:1;if(balls.length>150)reps=Math.min(reps,2);if(volley)vf+=reps;
   const scale=slowT>0?.28:1;if(slowT>0)slowT--;acc+=reps*scale;while(acc>=1){physics();acc--}
   if(balls.length<120)for(const b of balls){b.tr.push([b.x,b.y]);if(b.tr.length>5)b.tr.shift()}
-  if(mode==='play'&&foes.length&&foes.every(f=>!f.on)&&slowT<=0&&++winT>20)win();
+  // level done: let every ball finish (sped up) before celebrating
+  const done=mode==='play'&&foes.length&&foes.every(f=>!f.on);
+  if(done&&volley&&slowT<=0)vf=Math.max(vf,661);
+  if(done&&!volley&&slowT<=0&&++winT>20)win();
   tx+=(tdx-tx)*.2;pad.fl*=.85;hudScore();
   for(const f of foes){if(!f.on)f.a=Math.min(1,f.a+.06);f.fl*=.8}for(const q of bricks)q.fl*=.8;
   for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vx*=.92;p.vy*=.92;p.l-=.03}parts=parts.filter(p=>p.l>0);
