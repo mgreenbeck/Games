@@ -256,7 +256,7 @@ function playClip(k, vol, noDuck) {                    // your sound files
   } catch (e) { return false; }
 }
 function menuMusicTick() {                             // classical loop on the survivor-select screen
-  const want = state === 'menu' && AC && AC.state === 'running' && !musicOff && !customOff && sfxBuf.menu;
+  const want = (state === 'menu' || state === 'howto') && AC && AC.state === 'running' && !musicOff && !customOff && sfxBuf.menu;
   if (want && !menuSrc) {
     try {
       menuSrc = AC.createBufferSource(); menuGain = AC.createGain();
@@ -414,7 +414,7 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
-const GAME_VERSION = 'v2.8';
+const GAME_VERSION = 'v2.9';
 let pcMode = false, pcPause = false;                  // PC mode: the game plays without holding the mouse down                          // bump with every update (shown on the pick-your-survivor screen)
 const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
@@ -1695,6 +1695,7 @@ function menuLayout() {
   const start = pill('start', W / 2 - 110, pillsY + 54, 220, 54, 'START', GOO, true);
   return { titleY, cards, instrY, legendY, pillsY, start };
 }
+const howOpenPill = () => Object.assign(pill('howOpen', 10, 10, 44, 34, '❓', '#ffd23f'), { fs: 15 });
 function menuExtras(L) {
   const g = 6, w = Math.min(110, (W - 24 - 3 * g) / 4), y = L.pillsY - 50, x0 = W / 2 - 2 * w - 1.5 * g, fs = w < 95 ? 10.5 : 12;
   return [Object.assign(pill('daily', x0, y, w, 40, dailyOn ? '📅 DAILY ✓' : '📅 DAILY', dailyOn ? '#4dc3ff' : '#888', dailyOn), { fs }),
@@ -1727,8 +1728,9 @@ function overLayout() {
 function buttons() {
   if (volPanel) return [volBack()];
   if (state === 'title') return [enterBtn()];
+  if (state === 'howto') return howBtns();
   if (state === 'stats') return [pill('statsBack', W / 2 - 90, H - 90, 180, 46, '← BACK', '#fff')];
-  if (state === 'menu') { const L = menuLayout(); return [...L.cards, ...menuExtras(L), ...soundPills(L.pillsY), L.start]; }
+  if (state === 'menu') { const L = menuLayout(); return [...L.cards, ...menuExtras(L), ...soundPills(L.pillsY), L.start, howOpenPill()]; }
   if (state === 'over') { if (performance.now() - overT < 900) return []; const L = overLayout(); return [L.again, L.heroes, ...soundPills(L.pillsY)]; }
   if (state === 'play' && crewCard && !crewCard.out) return [pill('crewOk', 0, 0, W, H, '', '#fff')];
   if (state === 'play' && perkChoice) return perkCards();
@@ -1827,6 +1829,10 @@ function handleBtn(id) {
     if (pcMode && state === 'play') banner('Esc / P = pause · G or right-click = grenade', 2, '#ffd23f');
     return false;
   }
+  if (id === 'howSkip') { state = 'menu'; blip(660, 0.05, 0.04); return false; }
+  if (id === 'howBack') { howGo(-1); return false; }
+  if (id === 'howNext') { howGo(1); return false; }
+  if (id === 'howOpen') { state = 'howto'; howPage = 0; howT = 0; blip(880, 0.05, 0.04); return false; }
   if (id === 'vol') { volPanel = true; blip(660, 0.06, 0.04); return false; }
   if (id === 'volBack') { volPanel = false; blip(440, 0.06, 0.04); return false; }
   if (id === 'cheats') { cheatPanel = true; jumpLv = bossCount + 2; blip(660, 0.06, 0.04); return false; }
@@ -1837,7 +1843,7 @@ function handleBtn(id) {
   if (id === 'vehCheat') { cheated = true; if (!P.veh) enterVehicle(0); else if (P.veh.k < VEHICLES.length - 1) enterVehicle(P.veh.k + 1); else P.veh = null; return false; }
   if (id === 'god') { god = !god; cheated = cheated || god; blip(god ? 990 : 330, 0.1, 0.05); return false; }
   if (id.startsWith('gun')) { setLock(+id.slice(3)); return false; }
-  if (id === 'enter') { state = 'menu'; arp([196, 247, 294, 392], 0.08, 0.06, 'triangle'); return false; }   // the tap also unlocks audio, so the menu music starts right away
+  if (id === 'enter') { state = 'howto'; howPage = 0; howT = 0; arp([196, 247, 294, 392], 0.08, 0.06, 'triangle'); return false; }   // the tap also unlocks audio, so the menu music starts right away
   if (id === 'airstrike') {
     if (!spUnlocked('air')) { blip(140, 0.12, 0.05); banner('🔒 Unlocks at level ' + SPECIALS.find(q => q.id === 'air').lvl, 1.4, '#aaa'); return false; }
     if (airCD > 0 || air || airPending > 0) { blip(140, 0.12, 0.05); return false; }
@@ -1877,6 +1883,7 @@ cv.addEventListener('pointerdown', e => {
   }
   const hit = buttons().find(b => x > b.x - 6 && x < b.x + b.w + 6 && y > b.y - 6 && y < b.y + b.h + 6);
   if (hit) { if (!handleBtn(hit.id)) return; lastDown = 0; }
+  else if (state === 'howto') { howX0 = x; return; }
   else if (state === 'menu' || state === 'title') return;
   else if (state === 'over') { if (now - overT < 900) return; startGame(); lastDown = 0; }
   else if (state === 'play' && pcMode && e.pointerType === 'mouse') {
@@ -1911,7 +1918,7 @@ cv.addEventListener('pointermove', e => {
   lx = e.clientX; ly = e.clientY;
 });
 function release(e) { if (e.pointerId === pid) { touching = false; pid = null; sliding = -1; } }
-cv.addEventListener('pointerup', release);
+cv.addEventListener('pointerup', e => { if (state === 'howto' && howX0 !== null) { const dx = e.clientX - howX0; howX0 = null; if (Math.abs(dx) > 50) howGo(dx < 0 ? 1 : -1); } release(e); });
 cv.addEventListener('pointercancel', release);
 cv.addEventListener('lostpointercapture', release);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { touching = false; pid = null; idle = 1; pcPause = true; } });
@@ -2620,7 +2627,7 @@ function step(dt) {
   stepGround(dt, state === 'menu' ? 8 : 18);
   if (shakeT > 0) shakeT -= dt; if (flashT > 0) flashT -= dt;
   if (banners.length) { banners[0].t -= dt; if (banners[0].t <= 0) banners.shift(); }
-  if (state === 'menu' || state === 'title') return;
+  if (state === 'menu' || state === 'title' || state === 'howto') return;
 
   if (playing) {
     const t = barrelTarget() || nearestZ(P.x, P.y); P.tgt = t;
@@ -3417,6 +3424,240 @@ function titleScene() {                       // random bits of the graveyard, m
   for (let i = 0; i < 14; i++) drips.push({ f: rnd(0.04, 0.96), len: rnd(8, 34), sp: rnd(0.3, 1), ph: Math.random() * 6 });
   return (TS = { w: W, h: H, gy, stars, graves, hands, walkers, drips });
 }
+/* ================= how to play ================= */
+let howPage = 0, howT = 0, howX0 = null;
+const HOW = [
+  { t: 'DRAG TO MOVE', i: '👍', col: '#3dffa0', s: 'move',
+    l: ['Put your thumb anywhere and drag.', 'Your survivor walks toward the spot you point at,', 'so your thumb never covers the action.'] },
+  { t: 'IT SHOOTS FOR YOU', i: '🔫', col: '#ffe08a', s: 'fire',
+    l: ['You never press fire. Your gun aims at the', 'closest zombie and shoots on its own.', 'Double-tap anywhere to throw a 💥 grenade.'] },
+  { t: 'LIFT = PAUSE', i: '✋', col: '#4dc3ff', s: 'pause',
+    l: ['Lift your thumb and the whole game freezes.', 'Put it back down anywhere to keep going.', 'The pause screen has sounds, specials and cheats.'] },
+  { t: 'ON A COMPUTER?', i: '💻', col: '#7dff4d', s: 'pc',
+    l: ['Turn on 💻 PC mode (menu or pause screen).', 'Your guy follows the mouse — no button to hold.', 'Esc = pause  ·  G or right-click = grenade'] },
+  { t: 'GUN UPGRADES', i: '⬆️', col: '#ff9f1c', s: 'guns',
+    l: ['Grab orange G gun parts to fill the bar.', 'A full bar upgrades your gun — 18 guns,', 'from a pistol all the way to the MINIGUN.'] },
+  { t: 'YOU vs. YOUR SIDEKICKS', i: '🎯', col: '#c38bff', s: 'targets',
+    l: ['YOU always shoot the closest zombie.', 'SIDEKICKS pick the OTHER zombies, so you cover more.', 'They only shoot the boss once nothing else is left.'] },
+  { t: 'SIDEKICK UPGRADES', i: '♻️', col: '#ffd23f', s: 'loop',
+    l: ['Max out your MINIGUN and your gun loops back', 'to the start — and a sidekick\'s gun goes up one.', 'The weakest sidekick always gets it first.'] },
+  { t: 'BUILDING YOUR CREW', i: '🧑‍🤝‍🧑', col: '#c38bff', s: 'crew',
+    l: ['Purple P pickups bring in a partner (up to 6).', 'Only ONE brand-new sidekick per level — but a lost', 'one can be won back. Extra grenades upgrade everyone.'] },
+  { t: 'RIDES', i: '🛻', col: '#ffd23f', s: 'rides',
+    l: ['Max out the whole crew and a pickup truck rolls in.', 'Collect 🔧 wrenches: Truck → Humvee → Tank → Harrier.', 'Wreck one and you drop back a ride. Run zombies over!'] },
+  { t: 'PICKUPS & CALL-INS', i: '🎁', col: '#4dc3ff', s: 'pickups',
+    l: ['Walk over pickups to grab them.', 'Call-ins unlock as you beat levels — use them', 'from the pause screen when things get hairy.'] },
+  { t: 'THE STREETS', i: '🧟', col: '#ff6b6b', s: 'streets',
+    l: ['Shoot barrels near crowds. Touch 🔍 cars to loot them.', 'Save survivors, defend caches, beat mini-bosses,', 'and survive the alleys. Good luck out there!'] }
+];
+const howBtns = () => {
+  const y = H - 66, w = Math.min(160, (W - 40) / 2), last = howPage === HOW.length - 1;
+  const b = [Object.assign(pill('howSkip', 12, 14, 70, 32, 'SKIP ›', '#888'), { fs: 12 })];
+  const nx = howPage > 0 ? W / 2 + 6 : W / 2 - w / 2;
+  if (howPage > 0) b.push(pill('howBack', W / 2 - w - 6, y, w, 48, '‹ BACK', '#fff'));
+  b.push(pill('howNext', nx, y, w, 48, last ? "LET'S GO! ▶" : 'NEXT ›', HOW[howPage].col, true));
+  return b;
+};
+function howGo(dir) {
+  const n = howPage + dir;
+  if (n < 0) return;
+  if (n >= HOW.length) { state = 'menu'; arp([392, 523, 659, 784], 0.07, 0.06, 'triangle'); return; }
+  howPage = n; howT = 0; blip(dir > 0 ? 880 : 660, 0.05, 0.04);
+}
+let howZ = null;
+function howZombies() {
+  if (!howZ) howZ = ['walker', 'runner', 'walker', 'fat', 'walker', 'crawler'].map(k => mkZ(k, 0, 0, 1));
+  return howZ;
+}
+function drawThumb(x, y, s, down, a) {
+  ctx.save(); ctx.globalAlpha = a ?? 1; ctx.translate(x, y); ctx.scale(s, s);
+  if (down) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; for (let k = 0; k < 2; k++) { const r = 14 + ((performance.now() / 18 + k * 18) % 36); ctx.globalAlpha = (a ?? 1) * (1 - (r - 14) / 36); ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); } ctx.globalAlpha = a ?? 1; }
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(6, 56, 26, 60, -0.15, 0, TAU); ctx.fill();
+  const g = ctx.createLinearGradient(-22, 0, 22, 0); g.addColorStop(0, '#d9a07a'); g.addColorStop(0.5, '#f2c19c'); g.addColorStop(1, '#c98b65');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-20, 120); ctx.lineTo(-22, 14); ctx.quadraticCurveTo(-22, -14, 0, -15); ctx.quadraticCurveTo(22, -14, 22, 14); ctx.lineTo(24, 120); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,235,225,.85)'; rr(-12, -10, 24, 26, 10); ctx.fill(); ctx.strokeStyle = 'rgba(160,100,80,.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,90,60,.45)'; ctx.lineWidth = 1.5; for (const yy of [34, 40]) { ctx.beginPath(); ctx.moveTo(-14, yy); ctx.quadraticCurveTo(0, yy + 4, 14, yy); ctx.stroke(); }
+  ctx.restore();
+}
+function drawCursor(x, y, click) {
+  ctx.save(); ctx.translate(x, y);
+  if (click) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 14, 0, TAU); ctx.stroke(); }
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 22); ctx.lineTo(6, 17); ctx.lineTo(10, 26); ctx.lineTo(14, 24); ctx.lineTo(10, 15); ctx.lineTo(17, 15); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function keyCap(x, y, label, w, hot) {
+  w = w || 34;
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(x - w / 2 + 2, y - 15, w, 32, 7); ctx.fill();
+  ctx.fillStyle = hot ? '#7dff4d' : '#e8e8ee'; rr(x - w / 2, y - 18, w, 32, 7); ctx.fill();
+  ctx.fillStyle = hot ? '#5ad62e' : '#c9c9d2'; rr(x - w / 2, y + 8, w, 6, 4); ctx.fill();
+  text(label, x, y + 3, 12, '#111', 'center', 900);
+}
+function howShot(x0, y0, x1, y1, t, col) {           // a tracer that travels along a line, repeating
+  const k = t % 1, x = mix(x0, x1, k), y = mix(y0, y1, k), a = Math.atan2(y1 - y0, x1 - x0);
+  ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 10, y - Math.sin(a) * 10); ctx.lineTo(x, y); ctx.stroke();
+}
+function howScene(id, X, Y, Wd, Hd, t, now) {
+  const cx = X + Wd / 2, Z = howZombies();
+  const zom = (i, x, y, ang, sc) => { const z = Z[i]; z.x = x; z.y = y; z.ang = ang ?? Math.PI / 2; z.t = t * 1.3 + i; z.dead = false; ctx.save(); ctx.translate(x, y); ctx.scale(sc || 1.2, sc || 1.2); ctx.translate(-x, -y); drawZombie(z, now); ctx.restore(); };
+  const surv = (x, y, s, aim, col, lvl, walk, muz) => drawSurvivor(x, y, s, aim, col, lvl, walk, muz);
+  if (id === 'move') {
+    const tx = cx + Math.sin(t * 0.9) * Wd * 0.3, ty = Y + Hd * 0.42 + Math.sin(t * 1.8) * Hd * 0.16;
+    const px = cx + Math.sin(t * 0.9 - 0.5) * Wd * 0.3, py = Y + Hd * 0.42 + Math.sin(t * 1.8 - 1) * Hd * 0.16;
+    ctx.setLineDash([5, 6]); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx, ty, 9 + Math.sin(now / 150) * 1.5, 0, TAU); ctx.stroke();
+    surv(px, py, 1.6, Math.atan2(ty - py, tx - px), '#2bd9ff', 1, t * 6, 0);
+    drawThumb(tx + 10, Math.min(Y + Hd - 40, ty + Hd * 0.34), 1, true);
+    text('your thumb can be anywhere below', cx, Y + Hd - 10, 10, 'rgba(255,255,255,.55)', 'center', 700);
+  } else if (id === 'fire') {
+    const py = Y + Hd * 0.78, ph = t % 6;
+    for (let i = 0; i < 3; i++) {
+      const k = ((t * 0.22 + i / 3) % 1), zx = X + Wd * (0.2 + 0.3 * i), zy = mix(Y + 10, py - 50, k);
+      if (k < 0.85) zom(i, zx, zy, Math.atan2(py - zy, cx - zx)); else { ctx.fillStyle = BLOOD; ctx.beginPath(); ctx.arc(zx, zy, 14, 0, TAU); ctx.fill(); }
+      if (i === Math.floor((t * 0.66) % 3) && k < 0.85) { ctx.strokeStyle = 'rgba(255,80,80,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(zx, zy, 20, 0, TAU); ctx.stroke(); howShot(cx, py - 20, zx, zy, t * 4, '#ffe08a'); }
+    }
+    const ti = Math.floor((t * 0.66) % 3), aimx = X + Wd * (0.2 + 0.3 * ti);
+    surv(cx, py, 1.6, Math.atan2(Y + Hd * 0.4 - py, aimx - cx), '#2bd9ff', 4, 0, (t * 8) % 1 < 0.5 ? 0.05 : 0);
+    if (ph > 4) {                                        // double tap → grenade
+      const k = Math.min(1, (ph - 4.3) / 0.9), gx = mix(cx + 40, cx - 20, k), gy = mix(py - 10, Y + Hd * 0.3, k) - Math.sin(k * Math.PI) * 40;
+      drawThumb(cx + 70, py + 18, 0.7, ph < 4.5 || (ph > 4.6 && ph < 4.8), 0.95);
+      if (ph < 4.9) text('TAP TAP!', cx + 70, py - 40, 13, '#9bff6b', 'center', 900);
+      if (k > 0 && k < 1) circle(gx, gy, 6, '#3a5a2a');
+      if (k >= 1 && ph < 5.8) { const r = 30 + (ph - 5.2) * 80; circle(cx - 20, Y + Hd * 0.3, r, `rgba(255,170,60,${Math.max(0, 0.7 - (ph - 5.2))})`); }
+    }
+  } else if (id === 'pause') {
+    const ph = t % 4, paused = ph > 2, py = Y + Hd * 0.72;
+    const ft = paused ? 2 : ph;
+    for (let i = 0; i < 3; i++) zom(i + 3 > 5 ? 0 : i, X + Wd * (0.25 + 0.25 * i), Y + 30 + ft * 26 + i * 12, Math.PI / 2);
+    surv(cx, py, 1.6, -Math.PI / 2, '#2bd9ff', 2, ft * 6, !paused && (t * 8) % 1 < 0.5 ? 0.05 : 0);
+    if (paused) {
+      ctx.fillStyle = 'rgba(5,8,14,.6)'; ctx.fillRect(X, Y, Wd, Hd);
+      text('⏸ PAUSED', cx, Y + Hd * 0.45, 30, '#fff', 'center', 900);
+      drawThumb(cx + 60, Y + Hd - 20 - Math.min(1, (ph - 2) * 3) * 40, 0.9, false, 1 - Math.min(0.6, (ph - 2)));
+      text('thumb lifted', cx, Y + Hd * 0.45 + 24, 12, '#4dc3ff', 'center', 800);
+    } else { drawThumb(cx + 60, Y + Hd - 20, 0.9, true); text('▶ PLAYING', X + 12, Y + 22, 12, '#7dff4d', 'left', 900); }
+  } else if (id === 'pc') {
+    const tx = cx + Math.sin(t * 0.8) * Wd * 0.3, ty = Y + Hd * 0.42 + Math.cos(t * 1.1) * Hd * 0.18;
+    const px = cx + Math.sin(t * 0.8 - 0.6) * Wd * 0.3, py = Y + Hd * 0.42 + Math.cos(t * 1.1 - 0.6) * Hd * 0.18;
+    surv(px, py, 1.5, Math.atan2(ty - py, tx - px), '#2bd9ff', 2, t * 6, 0);
+    drawCursor(tx, ty, false);
+    const b = Object.assign(pill('x', X + 12, Y + 12, 112, 32, '💻 PC: ON', '#7dff4d', true), { fs: 12 });
+    ctx.save(); ctx.shadowColor = '#7dff4d'; ctx.shadowBlur = 10 + 6 * Math.sin(now / 200); drawPill(b); ctx.restore();
+    const ky = Y + Hd - 28;
+    keyCap(X + 40, ky, 'Esc', 40, (t % 3) < 0.4); text('pause', X + 40, ky + 30, 10, '#fff', 'center', 700);
+    keyCap(X + 100, ky, 'G', 34, (t % 3) > 1.5 && (t % 3) < 1.9); text('grenade', X + 100, ky + 30, 10, '#fff', 'center', 700);
+    ctx.save(); ctx.translate(X + Wd - 50, ky - 4); ctx.fillStyle = '#e8e8ee'; rr(-15, -20, 30, 44, 14); ctx.fill();
+    ctx.fillStyle = (t % 3) > 2.2 && (t % 3) < 2.6 ? '#7dff4d' : '#c9c9d2'; ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(0, -2); ctx.lineTo(15, -2); ctx.lineTo(15, -6); ctx.quadraticCurveTo(15, -20, 0, -20); ctx.fill();
+    ctx.strokeStyle = '#888'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(0, -2); ctx.moveTo(-15, -2); ctx.lineTo(15, -2); ctx.stroke(); ctx.restore();
+    text('right-click', X + Wd - 50, ky + 30, 10, '#fff', 'center', 700);
+  } else if (id === 'guns') {
+    const py = Y + Hd * 0.62, cyc = t % 5, lvl = 1 + Math.floor(t / 5) % (GUNS.length - 1), fill = Math.min(1, cyc / 3.5);
+    for (let i = 0; i < 3; i++) { const k = Math.max(0, Math.min(1, (cyc - i * 1.1) / 1)); if (k < 1) drawPU(mix(X + Wd * (0.15 + 0.35 * i), cx, k), mix(Y + 40, py, k), 'G', 1.1); }
+    surv(cx, py, 1.8, -Math.PI / 2, '#2bd9ff', lvl, 0, (t * 8) % 1 < 0.5 ? 0.05 : 0);
+    const bw = Wd * 0.7, bx = cx - bw / 2, by = Y + Hd - 46;
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; rr(bx, by, bw, 12, 6); ctx.fill(); ctx.fillStyle = '#ff9f1c'; rr(bx, by, Math.max(12, bw * fill), 12, 6); ctx.fill();
+    text(GUNS[lvl].name, cx, by - 10, 16, GUNS[lvl].col || '#fff', 'center', 900);
+    if (cyc > 3.5 && cyc < 4.4) { text('UPGRADE! → ' + GUNS[Math.min(GUNS.length - 1, lvl + 1)].name, cx, Y + Hd * 0.3, 15, '#ffd23f', 'center', 900); circle(cx, py, 40 * (cyc - 3.5) + 20, `rgba(255,210,63,${0.5 - (cyc - 3.5) * 0.5})`); }
+    text(`gun ${lvl} of ${GUNS.length - 1}`, cx, by + 28, 10, 'rgba(255,255,255,.6)', 'center', 700);
+  } else if (id === 'targets') {
+    const py = Y + Hd * 0.74, mates = [[cx - 60, py + 10], [cx + 60, py + 10]];
+    const zs2 = [[cx - 10, Y + Hd * 0.42], [X + Wd * 0.14, Y + Hd * 0.22], [X + Wd * 0.86, Y + Hd * 0.2], [cx + 30, Y + 40]];
+    zs2.forEach(([x, y], i) => zom(i, x + Math.sin(t + i) * 4, y + Math.sin(t * 2 + i) * 3, Math.atan2(py - y, cx - x), 1.1));
+    const line = (x0, y0, x1, y1, col) => { ctx.setLineDash([6, 6]); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); howShot(x0, y0, x1, y1, t * 2.5, col); };
+    line(cx, py - 16, zs2[0][0], zs2[0][1], '#2bd9ff');
+    line(mates[0][0], mates[0][1] - 14, zs2[1][0], zs2[1][1], '#c38bff'); line(mates[1][0], mates[1][1] - 14, zs2[2][0], zs2[2][1], '#c38bff');
+    surv(cx, py, 1.6, Math.atan2(zs2[0][1] - py, zs2[0][0] - cx), '#2bd9ff', 4, 0, 0);
+    mates.forEach(([x, y], i) => surv(x, y, 1.2, Math.atan2(zs2[i + 1][1] - y, zs2[i + 1][0] - x), '#c38bff', 2, 0, 0));
+    text('YOU → closest', cx, py + 40, 11, '#2bd9ff', 'center', 900);
+    text('SIDEKICKS → the rest', cx, py + 54, 11, '#c38bff', 'center', 900);
+  } else if (id === 'loop') {
+    const ph = t % 6, top = Y + 30;
+    const steps = [['YOUR GUN', 'MINIGUN ★', '#ff9f1c'], ['YOUR GUN', '↻ BACK TO START', '#fff'], ['SIDEKICK', '+1 GUN LEVEL', '#ffd23f']];
+    steps.forEach(([a, b, c], i) => {
+      const on = ph > i * 1.6, x = X + Wd * (0.18 + 0.32 * i), y = top + 26;
+      ctx.globalAlpha = on ? 1 : 0.3; ctx.fillStyle = 'rgba(255,255,255,.07)'; rr(x - Wd * 0.14, y - 22, Wd * 0.28, 54, 10); ctx.fill();
+      text(a, x, y - 4, 9, 'rgba(255,255,255,.7)', 'center', 900); text(b, x, y + 16, 11, c, 'center', 900);
+      if (i < 2) text('➜', x + Wd * 0.16, y + 8, 16, '#fff', 'center', 900);
+      ctx.globalAlpha = 1;
+    });
+    const lv = [3, 7, 2, 5], who = 2, by = Y + Hd * 0.6;   // the weakest sidekick gets the upgrade
+    lv.forEach((l, i) => {
+      const x = X + Wd * (0.14 + 0.24 * i), gets = i === who && ph > 3.2, ll = l + (gets ? 1 : 0);
+      if (gets) { circle(x, by, 30, `rgba(255,210,63,${0.25 + 0.2 * Math.sin(now / 120)})`); text('WEAKEST', x, by - 40, 9, '#ffd23f', 'center', 900); }
+      surv(x, by, 1.25, -Math.PI / 2, '#c38bff', ll, 0, 0);
+      text('GUN ' + ll, x, by + 34, 11, gets ? '#ffd23f' : '#fff', 'center', 900);
+      if (gets && ph < 4.2) text('+1!', x + 18, by - 20 - (ph - 3.2) * 20, 14, '#ffd23f', 'center', 900);
+    });
+    text('Once everyone is maxed, your guns stay maxed.', cx, Y + Hd - 12, 10, 'rgba(255,255,255,.6)', 'center', 700);
+  } else if (id === 'crew') {
+    const ph = t % 6, py = Y + Hd * 0.5, n = 1 + Math.min(3, Math.floor(ph / 1.5));
+    surv(cx, py, 1.5, -Math.PI / 2, '#2bd9ff', 4, 0, 0);
+    const sl = [[-50, 22], [50, 22], [-90, 40], [90, 40]];
+    for (let i = 0; i < n; i++) surv(cx + sl[i][0], py + sl[i][1], 1.15, -Math.PI / 2, '#c38bff', 2, 0, 0);
+    const k = (ph % 1.5) / 1.5; if (n < 4) drawPU(mix(X + Wd * 0.85, cx + sl[n][0], k), mix(Y + 30, py + sl[n][1], k), 'P', 1.1);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; rr(X + 10, Y + Hd - 54, Wd - 20, 44, 10); ctx.fill();
+    drawPU(X + 34, Y + Hd - 32, 'B', 0.9); text('×15 extra grenades (over 5) = whole crew +1 gun', X + 54, Y + Hd - 28, 10.5, '#9bff6b', 'left', 800);
+    text('1 NEW PER LEVEL', X + Wd - 12, Y + 22, 11, '#ffd23f', 'right', 900);
+  } else if (id === 'rides') {
+    const R = [['🛻', 'PICKUP', '12 🔧'], ['🚙', 'HUMVEE', '18 🔧'], ['🪖', 'TANK', '🔧'], ['✈️', 'HARRIER', 'top ride']];
+    const act = Math.floor(t / 1.6) % 4, y = Y + Hd * 0.36;
+    R.forEach(([e, n, c], i) => {
+      const x = X + Wd * (0.13 + 0.248 * i), on = i <= act, big = i === act;
+      ctx.globalAlpha = on ? 1 : 0.3;
+      if (big) circle(x, y, 34 + 3 * Math.sin(now / 150), 'rgba(255,210,63,.18)');
+      ctx.font = `${big ? 40 : 30}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(e, x, y + 12);
+      text(n, x, y + 44, 10, '#fff', 'center', 900); text(c, x, y + 58, 9, '#c0c8d8', 'center', 800);
+      if (i < 3) text('›', x + Wd * 0.124, y + 6, 18, '#ffd23f', 'center', 900);
+      ctx.globalAlpha = 1;
+    });
+    const wy = Y + Hd - 40;
+    ctx.fillStyle = 'rgba(255,80,80,.12)'; rr(X + 10, wy - 22, Wd - 20, 44, 10); ctx.fill();
+    text('💥 WRECKED?  Tank → Humvee → Truck → on foot', cx, wy + 4, 11, '#ff8a8a', 'center', 900);
+  } else if (id === 'pickups') {
+    const K = ['G', 'H', 'B', 'A', 'F', 'P', 'V', 'R'], cols = 4, cw = Wd / cols;
+    K.forEach((k, i) => { const x = X + cw * (i % cols + 0.5), y = Y + 34 + Math.floor(i / cols) * 62; drawPU(x, y + Math.sin(now / 300 + i) * 2, k, 1.15); text(PU_NAME[k], x, y + 30, 10, '#fff', 'center', 800); });
+    const yy = Y + Hd - 46;
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; rr(X + 10, yy - 26, Wd - 20, 60, 10); ctx.fill();
+    [['🐕', 'GUARD DOG', 'level 2'], ['✈️', 'AIRSTRIKE', 'level 3'], ['🚗', 'DRIVE-BY', 'level 4']].forEach(([e, n, l], i) => {
+      const x = X + Wd * (0.2 + 0.3 * i); ctx.font = `22px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(e, x, yy + 2); text(n, x, yy + 18, 9, '#ffd23f', 'center', 900); text('unlocks ' + l, x, yy + 29, 8, 'rgba(255,255,255,.6)', 'center', 700);
+    });
+  } else if (id === 'streets') {
+    const C = [['🛢️', 'BARRELS', 'shoot near crowds'], ['🔍', 'LOOT CARS', 'touch to search'], ['🆘', 'RESCUE', 'walk them to the flare'], ['🛡', 'DEFEND', 'hold the cache'], ['⚠️', 'MINI-BOSSES', 'Bulldozer & Screamer'], ['🧱', 'ALLEYS', 'no way around']];
+    const cw = (Wd - 30) / 2, ch = (Hd - 40) / 3;
+    C.forEach(([e, n, d], i) => {
+      const x = X + 10 + (i % 2) * (cw + 10), y = Y + 10 + Math.floor(i / 2) * (ch + 10), hot = Math.floor(t / 1.2) % 6 === i;
+      ctx.fillStyle = hot ? 'rgba(255,107,107,.2)' : 'rgba(255,255,255,.06)'; rr(x, y, cw, ch, 10); ctx.fill();
+      if (hot) { ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 1.5; rr(x, y, cw, ch, 10); ctx.stroke(); }
+      ctx.font = `${Math.min(26, ch * 0.42)}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(e, x + 26, y + ch / 2 + 9);
+      text(n, x + 48, y + ch / 2 - 2, 11, '#fff', 'left', 900); text(d, x + 48, y + ch / 2 + 13, 9, 'rgba(255,255,255,.65)', 'left', 700);
+    });
+  }
+}
+function drawHowTo(now) {
+  howT += 1 / 60;
+  const P0 = HOW[howPage], t = howT;
+  ctx.save(); drawGround(); ctx.restore();
+  ctx.fillStyle = 'rgba(6,8,12,.72)'; ctx.fillRect(0, 0, W, H);
+  text('HOW TO PLAY', W / 2, 36, 13, 'rgba(255,255,255,.55)', 'center', 900);
+  text(`${howPage + 1} / ${HOW.length}`, W - 16, 36, 12, 'rgba(255,255,255,.55)', 'right', 800);
+  const tw = Math.min(W - 24, 460), X = W / 2 - tw / 2, top = 58;
+  text(P0.i, W / 2, top + 36, 34, '#fff', 'center', 400);
+  ctx.save(); ctx.shadowColor = P0.col; ctx.shadowBlur = 14;
+  text(P0.t, W / 2, top + 72, Math.min(28, (tw - 10) / P0.t.length * 1.8), P0.col, 'center', 900); ctx.restore();
+  const bh = clamp(H - top - 88 - 100 - 100, 180, 470), by = top + 88;
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.5)'; rr(X - 2, by + 4, tw + 4, bh, 16); ctx.fill();
+  const gg = ctx.createLinearGradient(0, by, 0, by + bh); gg.addColorStop(0, '#1d2a1c'); gg.addColorStop(1, '#141c14'); ctx.fillStyle = gg; rr(X, by, tw, bh, 16); ctx.fill();
+  ctx.beginPath(); rr(X, by, tw, bh, 16); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.035)'; for (let k = 0; k < 40; k++) ctx.fillRect(X + (k * 97) % tw, by + ((k * 61 + t * 18) % bh), 2, 6);
+  try { howScene(P0.s, X, by, tw, bh, t, now); } catch (e) { }
+  ctx.restore();
+  ctx.strokeStyle = P0.col; ctx.globalAlpha = 0.6; ctx.lineWidth = 2; rr(X, by, tw, bh, 16); ctx.stroke(); ctx.globalAlpha = 1;
+  let ly = by + bh + 26;
+  for (const ln of P0.l) { text(ln, W / 2, ly, Math.min(14, (tw - 10) / Math.max(30, ln.length) * 1.95), '#fff', 'center', 700); ly += 21; }
+  const dy = H - 82;
+  HOW.forEach((_, i) => { circle(W / 2 + (i - (HOW.length - 1) / 2) * 14, dy, i === howPage ? 5 : 3.5, i === howPage ? P0.col : 'rgba(255,255,255,.3)'); });
+  for (const b of howBtns()) drawPill(b);
+}
 function drawTitle(now) {
   const T = titleScene(), t = now / 1000, gy = T.gy;
   // night sky
@@ -3507,6 +3748,7 @@ function drawTitle(now) {
 }
 function draw(now) {
   if (state === 'title') { drawTitle(now); return; }
+  if (state === 'howto') { drawHowTo(now); return; }
   if (state === 'stats') { ctx.save(); drawGround(); ctx.restore(); drawStats(); return; }
   ctx.save();
   if (shakeT > 0) { const m = shakeM * Math.min(1, shakeT * 3); ctx.translate(rnd(-m, m), rnd(-m, m)); }
@@ -3700,6 +3942,7 @@ function draw(now) {
     const keys = ['G', 'H', 'B', 'A', 'F', 'P'], gap = Math.min(58, (W - 16) / 6), sx = W / 2 - gap * 2.5;
     keys.forEach((k, i) => { drawPU(sx + i * gap, L.legendY, k, 0.85); text(PU_NAME[k], sx + i * gap, L.legendY + 26, 9.5, 'rgba(255,255,255,.6)', 'center', 600); });
     for (const b of menuExtras(L)) drawPill(b);
+    drawPill(howOpenPill());
     if (dailyOn) { const c = todaysChallenge(); text(`Today: ${c.name} — ${c.desc}`, W / 2, L.pillsY - 58, 11, '#4dc3ff', 'center', 700); }
     for (const b of soundPills(L.pillsY)) drawPill(b);
     ctx.globalAlpha = 0.85 + 0.15 * Math.sin(now / 250); drawPill(L.start); ctx.globalAlpha = 1;
