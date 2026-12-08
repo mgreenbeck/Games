@@ -256,7 +256,7 @@ function playClip(k, vol, noDuck) {                    // your sound files
   } catch (e) { return false; }
 }
 function menuMusicTick() {                             // classical loop on the survivor-select screen
-  const want = (state === 'menu' || state === 'howto') && AC && AC.state === 'running' && !musicOff && !customOff && sfxBuf.menu;
+  const want = (state === 'menu' || state === 'howto' || (state === 'won' && wonT > 9)) && AC && AC.state === 'running' && !musicOff && !customOff && sfxBuf.menu;
   if (want && !menuSrc) {
     try {
       menuSrc = AC.createBufferSource(); menuGain = AC.createGain();
@@ -414,7 +414,7 @@ const VEH_SEATS = {                              // where sidekicks ride, relati
   tank:   [[-36, -44], [36, -44], [-36, 6], [36, 6], [-36, 52], [36, 52]],
   harrier: [[-26, 8], [26, 8], [-42, 18], [42, 18], [-18, 40], [18, 40]]
 };
-const GAME_VERSION = 'v3.1';
+const GAME_VERSION = 'v3.2';
 let pcMode = false, pcPause = false;                  // PC mode: the game plays without holding the mouse down                          // bump with every update (shown on the pick-your-survivor screen)
 const WALK_SP = 120;                                  // realistic walking speed, px/s (vehicle speeds are set relative to this)
 const VEH_SPEED = { pickup: 1.2, humvee: 0.8, tank: 0.5, harrier: 1.2 };   // × walking speed
@@ -426,6 +426,7 @@ const VEH_TURRET = { pickup: [0, 28], humvee: [0, -4], tank: [0, 8], harrier: [0
 const hitR = () => P.veh ? VEHICLES[P.veh.k].r : P.hero.hit;
 const turretPos = () => { const [ox, oy] = VEH_TURRET[VEHICLES[P.veh.k].id]; return vehPt(ox, oy); };
 function enterVehicle(k) {
+  if (VEHICLES[k].id === 'harrier' && !P.jetMade) { P.jetMade = true; P.jetBosses = 0; setTimeout(() => banner(`🏆 BEAT ${JET_BOSSES} MORE BOSSES TO ESCAPE THE CITY!`, 2.6, '#ffd23f'), 2500); }
   const V = VEHICLES[k], first = !P.veh;
   P.veh = { k, hp: V.hp, maxhp: V.hp, parts: 0, fire2: 1 };
   P.fireT = 0.3; P.vtilt = 0; P.tread = P.tread || 0; P.vsp = 0; P.vvx = 0; P.vvy = 0; P.vsteer = 0; P.gear = 1; P.vehLost = false; P.rebuild = 0;
@@ -1728,6 +1729,7 @@ function overLayout() {
 function buttons() {
   if (volPanel) return [volBack()];
   if (state === 'title') return [enterBtn()];
+  if (state === 'won') return wonBtns();
   if (state === 'howto') return howBtns();
   if (state === 'stats') return [pill('statsBack', W / 2 - 90, H - 90, 180, 46, '← BACK', '#fff')];
   if (state === 'menu') { const L = menuLayout(); return [...L.cards, ...menuExtras(L), ...soundPills(L.pillsY), L.start, howOpenPill()]; }
@@ -1829,6 +1831,9 @@ function handleBtn(id) {
     if (pcMode && state === 'play') banner('Esc / P = pause · G or right-click = grenade', 2, '#ffd23f');
     return false;
   }
+  if (id === 'wonSkip') { if (wonT > 1) { wonT = Math.max(wonT, wonT < 17 ? 17 : 34); } return false; }
+  if (id === 'wonAgain') { startGame(); return false; }
+  if (id === 'wonMenu') { state = 'menu'; return false; }
   if (id === 'howSkip') { state = 'menu'; blip(660, 0.05, 0.04); return false; }
   if (id === 'howBack') { howGo(-1); return false; }
   if (id === 'howNext') { howGo(1); return false; }
@@ -1884,7 +1889,7 @@ cv.addEventListener('pointerdown', e => {
   const hit = buttons().find(b => x > b.x - 6 && x < b.x + b.w + 6 && y > b.y - 6 && y < b.y + b.h + 6);
   if (hit) { if (!handleBtn(hit.id)) return; lastDown = 0; }
   else if (state === 'howto') { howX0 = x; return; }
-  else if (state === 'menu' || state === 'title') return;
+  else if (state === 'menu' || state === 'title' || state === 'won') return;
   else if (state === 'over') { if (now - overT < 900) return; startGame(); lastDown = 0; }
   else if (state === 'play' && pcMode && e.pointerType === 'mouse') {
     if (pcPause || idle >= 0.25) { pcPause = false; idle = 0; lastDown = 0; return; }   // click to resume
@@ -2451,7 +2456,7 @@ function killZ(z) {
     setTimeout(() => boom(0.5, 1.1), 1250);
     bloodBurst(z.x, z.y, z.hx, z.hy, 70, 400);
     shake(0.8, 16); flashT = 0.25; buzz(300); boom(0.35, 0.6);
-    eb.length = 0; boss = null; bossT = 50; bossCount++; checkUnlocks();
+    eb.length = 0; boss = null; bossT = 50; bossCount++; checkUnlocks(); jetBossDown();
     if (P.veh) pu.push({ x: clamp(z.x - 60, 16, W - 16), y: z.y + 20, k: 'V', t: 0 }, { x: clamp(z.x + 60, 16, W - 16), y: z.y + 20, k: 'V', t: 0 });
     pu.push(...[['G', -40], ['H', 0], ['B', 40], ['A', -20], ['G', 20], ['P', 0]].map(([k, dx], i) => ({ x: clamp(z.x + dx, 16, W - 16), y: z.y + (i === 3 ? 40 : 0), k, t: Math.random() * 6 })));
     banner(z.name + ' DOWN!  +' + pts.toLocaleString(), 2, '#ffe14d');
@@ -2627,7 +2632,7 @@ function step(dt) {
   stepGround(dt, state === 'menu' ? 8 : 18);
   if (shakeT > 0) shakeT -= dt; if (flashT > 0) flashT -= dt;
   if (banners.length) { banners[0].t -= dt; if (banners[0].t <= 0) banners.shift(); }
-  if (state === 'menu' || state === 'title' || state === 'howto') return;
+  if (state === 'menu' || state === 'title' || state === 'howto' || state === 'won') return;
 
   if (playing) {
     const t = barrelTarget() || nearestZ(P.x, P.y); P.tgt = t;
@@ -3771,6 +3776,132 @@ function drawHowTo(now) {
   HOW.forEach((_, i) => { const on = i === howPage; circle(W / 2 + (i - (HOW.length - 1) / 2) * 14, dy, on ? 5 + Math.sin(now / 200) : 3.5, on ? P0.col : i < howPage ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.25)'); });
   for (const b of howBtns()) { if (b.id === 'howNext') { ctx.save(); ctx.shadowColor = P0.col; ctx.shadowBlur = 10 + 8 * Math.sin(now / 250); drawPill(b); ctx.restore(); } else drawPill(b); }
 }
+/* ================= the ending: reach the Harrier, beat two more bosses ================= */
+let wonT = 0, wonLast = 0, wonData = null, wonFx = [];
+const JET_BOSSES = 2;
+function winGame() {
+  if (state !== 'play') return;
+  state = 'won'; wonT = 0; wonLast = 0; wonFx = []; touching = false; pid = null;
+  newBest = !cheated && score > best; if (newBest) { best = score; save(); }
+  try { localStorage.setItem('deadthumb_wins', (+(localStorage.getItem('deadthumb_wins') || 0) + 1)); } catch (e) {}
+  saveStats();
+  wonData = { score, kills, levels: bossCount, mins: Math.floor(gtime / 60), secs: Math.floor(gtime % 60), hero: P.hero, crew: P.mates.map(m => m.slot).sort((a, b) => a - b), cheated, wins: +(localStorage.getItem('deadthumb_wins') || 1) };
+  arp([523, 659, 784, 1047, 1319, 1568], 0.12, 0.07, 'triangle');
+}
+function jetBossDown() {
+  if (!P.jetMade) return;
+  P.jetBosses = (P.jetBosses || 0) + 1;
+  if (P.jetBosses >= JET_BOSSES) { banner('🏆 THAT\'S THE LAST ONE!', 2.5, '#ffd23f'); setTimeout(winGame, 3200); }
+  else banner(`✈️ ${JET_BOSSES - P.jetBosses} MORE BOSS TO END IT ALL`, 2.4, '#9ec9ff');
+}
+const wonBtns = () => wonT < 4 ? [pill('wonSkip', 0, 0, W, H, '', '#fff')] : wonT < 34 ? [pill('wonSkip', 0, 0, W, H, '', '#fff')] : [pill('wonAgain', W / 2 - 150, H - 96, 144, 50, '▶ PLAY AGAIN', '#7dff4d', true), pill('wonMenu', W / 2 + 6, H - 96, 144, 50, '☰ MENU', '#fff')];
+function drawJetSprite(x, y, s, ang, flame) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(s, s);
+  if (flame) for (const sx of [-6, 6]) { const fl = 18 + Math.random() * 14; const g = ctx.createLinearGradient(0, 40, 0, 40 + fl); g.addColorStop(0, 'rgba(255,240,180,.95)'); g.addColorStop(0.5, 'rgba(255,150,50,.8)'); g.addColorStop(1, 'rgba(255,80,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(sx - 4, 40); ctx.lineTo(sx + 4, 40); ctx.lineTo(sx, 40 + fl); ctx.fill(); }
+  ctx.fillStyle = '#4b5560';
+  ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(8, -20); ctx.lineTo(8, 10); ctx.lineTo(46, 20); ctx.lineTo(46, 28); ctx.lineTo(8, 26); ctx.lineTo(6, 40); ctx.lineTo(20, 48); ctx.lineTo(20, 53); ctx.lineTo(0, 50); ctx.lineTo(-20, 53); ctx.lineTo(-20, 48); ctx.lineTo(-6, 40); ctx.lineTo(-8, 26); ctx.lineTo(-46, 28); ctx.lineTo(-46, 20); ctx.lineTo(-8, 10); ctx.lineTo(-8, -20); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#6a7682'; ctx.beginPath(); ctx.moveTo(0, -46); ctx.lineTo(5, -20); ctx.lineTo(5, 36); ctx.lineTo(0, 46); ctx.lineTo(-5, 36); ctx.lineTo(-5, -20); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#8fd0ff'; ctx.beginPath(); ctx.ellipse(0, -22, 4, 9, 0, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(-1.5, -28, 1.5, 6);
+  ctx.fillStyle = '#ff4d4d'; circle(-45, 24, 2.5, '#ff4d4d'); circle(45, 24, 2.5, '#4dff6b');
+  ctx.restore();
+}
+function drawEnding(now) {
+  const dt = Math.min(0.05, wonLast ? (now - wonLast) / 1000 : 1 / 60); wonLast = now; wonT += dt;
+  const t = wonT, D = wonData || { score: 0, kills: 0, levels: 0, mins: 0, secs: 0, hero: HEROES[1], crew: [], wins: 1 };
+  // ---- sky: night to sunrise ----
+  const dawn = clamp((t - 2) / 8, 0, 1);
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, `rgb(${mix(7, 40, dawn)},${mix(4, 70, dawn)},${mix(15, 140, dawn)})`);
+  sky.addColorStop(0.55, `rgb(${mix(29, 240, dawn)},${mix(11, 130, dawn)},${mix(36, 90, dawn)})`);
+  sky.addColorStop(1, `rgb(${mix(58, 255, dawn)},${mix(15, 200, dawn)},${mix(28, 120, dawn)})`);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 70; i++) { const sx = (i * 137.5) % W, sy = (i * 91.3) % (H * 0.6); ctx.fillStyle = `rgba(255,255,255,${(1 - dawn) * (0.4 + 0.4 * Math.sin(now / 400 + i))})`; ctx.fillRect(sx, sy, 2, 2); }
+  const sunY = mix(H * 0.85, H * 0.5, clamp((t - 3) / 9, 0, 1)), sunR = Math.min(W, H) * 0.14;
+  const sg = ctx.createRadialGradient(W * 0.5, sunY, sunR * 0.5, W * 0.5, sunY, sunR * 4); sg.addColorStop(0, `rgba(255,230,150,${0.7 * dawn})`); sg.addColorStop(1, 'rgba(255,200,120,0)');
+  ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H); circle(W * 0.5, sunY, sunR, `rgba(255,240,190,${dawn})`);
+  for (let k = 0; k < 12; k++) { const a = k / 12 * TAU + now / 6000; ctx.strokeStyle = `rgba(255,230,160,${0.12 * dawn})`; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(W / 2 + Math.cos(a) * sunR * 1.3, sunY + Math.sin(a) * sunR * 1.3); ctx.lineTo(W / 2 + Math.cos(a) * sunR * 4, sunY + Math.sin(a) * sunR * 4); ctx.stroke(); }
+  // ruined city skyline + the horde left behind
+  const gy = H * 0.78;
+  for (let layer = 0; layer < 2; layer++) {
+    ctx.fillStyle = layer ? `rgba(20,10,20,${0.95})` : `rgba(${mix(40, 120, dawn)},${mix(20, 60, dawn)},${mix(50, 80, dawn)},.85)`;
+    const base = gy - (layer ? 0 : 30), step = layer ? 46 : 34;
+    for (let x = -20, i = 0; x < W + 40; x += step, i++) {
+      const h = 40 + ((i * 53 + layer * 17) % 7) * 18 + (layer ? 20 : 0), w2 = step - 6;
+      ctx.fillRect(x, base - h, w2, h + H);
+      if ((i + layer) % 3 === 0) { ctx.fillRect(x + w2 / 2 - 2, base - h - 16, 4, 16); }
+    }
+  }
+  ctx.fillStyle = '#140a12'; ctx.fillRect(0, gy, W, H - gy);
+  for (let i = 0; i < 26; i++) { const zx = (i * 71 + (t * 8) % 71) % (W + 40) - 20, zy = gy + 12 + (i % 4) * 12, bob = Math.sin(now / 200 + i) * 2; ctx.fillStyle = '#0a0508'; ctx.beginPath(); ctx.arc(zx, zy - 14 + bob, 5, 0, TAU); ctx.fill(); ctx.fillRect(zx - 4, zy - 10 + bob, 8, 14); ctx.fillRect(zx - 9, zy - 7 + bob + Math.sin(now / 150 + i) * 2, 6, 2.5); ctx.fillRect(zx + 3, zy - 8 + bob, 6, 2.5); }
+  // ---- the Harrier lifts off, hovers, then rockets away ----
+  let jx, jy, js, ja, flame = true;
+  if (t < 3) { const k = t / 3; jx = W / 2; jy = mix(gy + 10, H * 0.62, k * k); js = mix(1.3, 1.6, k); ja = Math.sin(now / 300) * 0.04; for (let q = 0; q < 3; q++) wonFx.push({ x: jx + rnd(-30, 30), y: gy + rnd(0, 20), vx: rnd(-140, 140), vy: rnd(-40, 0), life: 0.8, max: 0.8, c: 'rgba(200,180,160,.5)', sz: rnd(6, 12) }); }
+  else if (t < 6) { jx = W / 2 + Math.sin((t - 3) * 1.5) * 20; jy = H * 0.62 - (t - 3) * 10 + Math.sin(now / 250) * 4; js = 1.6; ja = Math.sin(now / 300) * 0.05; }
+  else if (t < 9) { const k = (t - 6) / 3, e = k * k; jx = mix(W / 2, W * 1.3, e); jy = mix(H * 0.53, H * 0.12, e); js = mix(1.6, 0.6, k); ja = mix(0, Math.PI * 0.32, Math.min(1, k * 2)); if (Math.random() < 0.8) wonFx.push({ x: jx - Math.sin(ja) * 50 * js, y: jy + Math.cos(ja) * 50 * js, vx: 0, vy: 0, life: 1.6, max: 1.6, c: 'rgba(255,255,255,.45)', sz: 6 * js + 2 }); once('roar', true, () => { boom(0.6, 1.2); noise(0.18, 1.6, 900, 200); }); }
+  for (const f of wonFx) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; ctx.globalAlpha = Math.max(0, f.life / f.max) * 0.9; circle(f.x, f.y, f.sz, f.c); } ctx.globalAlpha = 1; wonFx = wonFx.filter(f => f.life > 0);
+  if (jx !== undefined) {
+    if (t < 6) { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(jx, gy + 8, 46 * (1 - (gy - jy) / H), 10, 0, 0, TAU); ctx.fill(); }
+    drawJetSprite(jx, jy, js, ja, flame);
+  }
+  // ---- titles ----
+  const fadeIn = (a, b) => clamp((t - a) / (b - a), 0, 1);
+  if (t > 0.3 && t < 3.2) { const a = Math.min(fadeIn(0.3, 0.8), 1 - fadeIn(2.6, 3.2)); ctx.globalAlpha = a; text('LAST BOSS DOWN', W / 2, H * 0.2, 30, '#ffd23f', 'center', 900); text('Get to the jet — we\'re getting out of here!', W / 2, H * 0.2 + 30, 14, '#fff', 'center', 700); ctx.globalAlpha = 1; }
+  if (t > 8.5 && t < 17.5) {
+    ctx.globalAlpha = 1 - clamp((t - 17) / 0.5, 0, 1);
+    const a = fadeIn(8.5, 10), pop = 1 + 0.4 * Math.max(0, 1 - (t - 8.5) * 2);
+    ctx.globalAlpha *= a; ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(W / 2, H * 0.17); ctx.scale(pop, pop); ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 24;
+    text('YOU SURVIVED', 0, 0, Math.min(46, W / 8.5), '#fff', 'center', 900); ctx.restore();
+    text('the city is behind you · the sun is up', W / 2, H * 0.17 + 30, 13, '#ffe9b0', 'center', 700);
+    ctx.globalAlpha = 1;
+  }
+  if (t > 10.5 && t < 17.5) {
+    const fo = 1 - clamp((t - 17) / 0.5, 0, 1);
+    const rows = [['SCORE', D.score.toLocaleString()], ['ZOMBIES KILLED', D.kills.toLocaleString()], ['BOSSES BEATEN', String(D.levels)], ['TIME', `${D.mins}:${String(D.secs).padStart(2, '0')}`]];
+    const bx = W / 2 - Math.min(170, W * 0.42), bw = Math.min(340, W * 0.84), by0 = H * 0.25;
+    rows.forEach(([a, b], i) => { const al = fo * fadeIn(10.5 + i * 0.35, 11 + i * 0.35); if (!al) return; ctx.globalAlpha = al; ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(bx, by0 + i * 40, bw, 34, 10); ctx.fill(); text(a, bx + 14, by0 + i * 40 + 22, 12, 'rgba(255,255,255,.75)', 'left', 900); text(b, bx + bw - 14, by0 + i * 40 + 23, 17, i ? '#fff' : '#ffd23f', 'right', 900); });
+    ctx.globalAlpha = 1;
+    if (newBest && t > 12.2) text('★ NEW BEST SCORE ★', W / 2, by0 + 176, 14, '#ffd23f', 'center', 900);
+    if (t > 12.8) {
+      const pa = fo * fadeIn(12.8, 13.6), ps = Math.min(64, (W - 40) / Math.max(1, D.crew.length + 1) - 8), py = by0 + 200;
+      ctx.globalAlpha = pa; text('WHO MADE IT OUT', W / 2, py, 11, 'rgba(255,255,255,.75)', 'center', 900);
+      const all = D.crew, tot = all.length * (ps + 8) - 8;
+      all.forEach((sl, i) => { const x = W / 2 - tot / 2 + i * (ps + 8); drawPortrait(sl, x, py + 10, ps, now); ctx.strokeStyle = CREW[sl].col; ctx.lineWidth = 2; rr(x, py + 10, ps, ps, 10); ctx.stroke(); text(CREW[sl].name.split(' ')[0], x + ps / 2, py + ps + 24, 9, CREW[sl].col, 'center', 900); });
+      if (!all.length) text('just you — a true lone survivor', W / 2, py + 34, 12, '#fff', 'center', 700);
+      ctx.globalAlpha = 1;
+    }
+  }
+  // ---- credits roll ----
+  if (t > 17 && t < 34) {
+    const ct = t - 17, lines = [
+      ['DEAD THUMB', 30, '#7dff4d'], ['', 14], ['STARRING', 11, 'rgba(255,255,255,.6)'], ['YOU as the ' + D.hero.name, 16, D.hero.col], ['', 10],
+      ...CREW.map(c => [c.name, 13, c.col]), ['', 14],
+      ['SPECIAL APPEARANCES', 11, 'rgba(255,255,255,.6)'], ...SPECIALS.map(s => [s.icon + ' ' + s.name, 13, s.col]), ['', 14],
+      ['ZOMBIE WRANGLING', 11, 'rgba(255,255,255,.6)'], ['The Bulldozer · The Screamer · every boss', 12, '#fff'], ['', 14],
+      ['GAME DESIGN & DIRECTION', 11, 'rgba(255,255,255,.6)'], ['MATT', 20, '#ffd23f'], ['', 10],
+      ['BUILT WITH', 11, 'rgba(255,255,255,.6)'], ['Claude', 15, '#ff9d6b'], ['Portraits by ChatGPT', 12, '#fff'], ['', 30],
+      ['THANKS FOR PLAYING', 18, '#fff']
+    ];
+    const total = lines.reduce((s, l) => s + l[1] + 14, 0), speed = (H + total + 40) / 16.5;
+    let y = H + 20 - ct * speed;
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(0.75, ct * 0.4)})`; ctx.fillRect(0, 0, W, H);
+    for (const [s, sz, c] of lines) { y += sz + 14; if (y > -30 && y < H + 30 && s) { const edge = Math.min(1, Math.min(y, H - y) / 80); ctx.globalAlpha = edge; text(s, W / 2, y, sz, c || '#fff', 'center', 900); } }
+    ctx.globalAlpha = 1;
+  }
+  if (t >= 34) {                                            // the end card
+    const a = clamp((t - 34) / 0.8, 0, 1), pop = 1 + 0.3 * Math.max(0, 1 - (t - 34) * 2);
+    ctx.fillStyle = `rgba(0,0,0,${0.75})`; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = a;
+    ctx.save(); ctx.translate(W / 2, H * 0.36); ctx.scale(pop, pop); ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 26; text('THE END', 0, 0, Math.min(56, W / 6.5), '#ffd23f', 'center', 900); ctx.restore();
+    text('You beat Dead Thumb', W / 2, H * 0.36 + 38, 16, '#fff', 'center', 800);
+    text(`${D.score.toLocaleString()} points · ${D.kills.toLocaleString()} zombies`, W / 2, H * 0.36 + 64, 13, 'rgba(255,255,255,.75)', 'center', 700);
+    text(D.wins > 1 ? `🏆 Escaped ${D.wins} times` : '🏆 First escape!', W / 2, H * 0.36 + 90, 13, '#ffd23f', 'center', 800);
+    if (D.cheated) text('(cheats were on — best score not saved)', W / 2, H * 0.36 + 112, 10, 'rgba(255,255,255,.45)', 'center', 700);
+    ctx.globalAlpha = 1;
+  }
+  if (t > 4 && t < 34) text('tap to skip ›', W - 14, H - 16, 11, 'rgba(255,255,255,.5)', 'right', 800);
+  if (t >= 34) for (const b of wonBtns()) drawPill(b);
+}
 function drawTitle(now) {
   const T = titleScene(), t = now / 1000, gy = T.gy;
   // night sky
@@ -3861,6 +3992,7 @@ function drawTitle(now) {
 }
 function draw(now) {
   if (state === 'title') { drawTitle(now); return; }
+  if (state === 'won') { drawEnding(now); return; }
   if (state === 'howto') { drawHowTo(now); return; }
   if (state === 'stats') { ctx.save(); drawGround(); ctx.restore(); drawStats(); return; }
   ctx.save();
