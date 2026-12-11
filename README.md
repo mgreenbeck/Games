@@ -9,6 +9,7 @@ One-thumb phone games, each a single self-contained HTML file.
 | Orbit Flip | [`orbit-flip/`](orbit-flip/) | Tap to flip between two rings, grab stars, dodge spikes |
 | Frost Blast | [`frost-blast/`](frost-blast/) | Winter block puzzle: drag ice blocks onto an 8×8 board, clear rows and columns, combos and frozen gifts |
 | Bounce Shot | [`bounce-shot/`](bounce-shot/) | Brick-breaker shooter: touch to aim, fire a stream of balls, tap again to call them back. 32 levels plus 10 bonus chambers and Endless mode; portals, moving steel, bombs, one-way gates, a bounce pad, marching and shielded robots, fire/split/heavy power-ups, score with combos, a surprise 500-ball level in every 10 cleared, sound and buzz toggles |
+| Tower Thumb | [`tower-thumb/`](tower-thumb/) | Tower defense: tap a spot to build, tap a tower to upgrade, aim or sell. 3 maps (Meadow, Desert, Snow) with 20 waves each plus Endless; Bolt, Cannon, Frost, Tesla and Mortar towers with 3 levels; goblins, imps, ogres, knights, bats, healers, splitting slimes and a Troll King boss; 1x/2x/3x speed |
 
 `index.html` at the root is the games page: a Play button and Share and Copy link buttons for each game, plus a button to share the whole page.
 

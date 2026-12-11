@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Games</title>
 <meta property="og:title" content="Games">
-<meta property="og:description" content="One-thumb phone games: Star Thumb, Dead Thumb, Orbit Flip, Frost Blast and Bounce Shot. Tap to play.">
+<meta property="og:description" content="One-thumb phone games: Star Thumb, Dead Thumb, Orbit Flip, Frost Blast, Bounce Shot and Tower Thumb. Tap to play.">
 <style>
   *{box-sizing:border-box}
   body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:18px;background:#0b0d14;color:#eef;font-family:system-ui,sans-serif;padding:32px 20px 40px}
@@ -24,6 +24,7 @@
   .orbit{background:linear-gradient(135deg,#1A2240,#b8860b)}
   .frost{background:linear-gradient(135deg,#0f2756,#1fa7c9)}
   .bounce{background:linear-gradient(135deg,#2a2420,#ff5a3c)}
+  .tower{background:linear-gradient(135deg,#2f6b2a,#c98a12)}
   .all{width:100%;max-width:360px;min-height:54px;border:2px solid #eef;border-radius:14px;background:transparent;color:#eef;font:700 1.1rem system-ui,sans-serif;cursor:pointer;margin-top:6px}
   #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#eef;color:#0b0d14;padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
   #toast.on{opacity:1}
@@ -56,6 +57,11 @@
   <div class="card bounce">
     <a class="play" href="bounce-shot/">Bounce Shot<small>Brick breaker: 32 levels, portals, bombs, power-ups</small><span class="go">PLAY</span></a>
     <div class="row"><button data-path="bounce-shot/" data-name="Bounce Shot" data-act="share">Share</button><button data-path="bounce-shot/" data-act="copy">Copy link</button></div>
+  </div>
+
+  <div class="card tower">
+    <a class="play" href="tower-thumb/">Tower Thumb<small>Tower defense: 3 maps, 5 towers, boss waves</small><span class="go">PLAY</span></a>
+    <div class="row"><button data-path="tower-thumb/" data-name="Tower Thumb" data-act="share">Share</button><button data-path="tower-thumb/" data-act="copy">Copy link</button></div>
   </div>
 
   <button class="all" data-path="" data-name="My games" data-act="share">Share all my games</button>
