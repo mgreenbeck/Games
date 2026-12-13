@@ -28,7 +28,7 @@ canvas{position:absolute;display:block;touch-action:none}
 <div id="nick"><div>Your name on the high-score board<input id="nickIn" maxlength="16" autocomplete="off"><button id="nickCancel" style="background:#4a5160">Cancel</button> <button id="nickOk" style="background:#2f9a36">Save</button></div></div>
 <script>
 'use strict';
-const GAME_VERSION = 'v2.1';
+const GAME_VERSION = 'v2.2';
 
 // ---------------------------------------------------------------- layout
 const W = 360, H = 720, T = 40, COLS = 9, ROWS = 15, MY = 48, MH = ROWS * T, TY = MY + MH, TH = H - TY;
@@ -935,9 +935,9 @@ function canBuild(c, r) {
 
 // ---------------------------------------------------------------- powers
 const POWERS = [
-  { id: 'meteor', name: 'Meteor', cd: 40, aim: true, hint: 'Tap the map to drop a meteor' },
-  { id: 'freeze', name: 'Freeze', cd: 55 },
-  { id: 'troops', name: 'Troops', cd: 35, aim: true, hint: 'Tap the road to send troops' },
+  { id: 'meteor', name: 'Meteor', cd: 34, aim: true, hint: 'Tap the map to drop a meteor' },
+  { id: 'freeze', name: 'Freeze', cd: 47 },
+  { id: 'troops', name: 'Troops', cd: 30, aim: true, hint: 'Tap the road to send troops' },
 ];
 function powersOn() { return !(G.daily && G.daily.mod === 'nopow'); }
 function usePower(id, x, y) {
@@ -1319,6 +1319,8 @@ function update(dt) {
 
   if (!G.demo && !G.over && G.wave > 0 && !G.spawning.length && !G.enemies.length && !G.waveDone) {
     G.waveDone = true;
+    // powers recharge fully after every cleared wave
+    for (const k in G.cd) G.cd[k] = 0; G.aim = null;
     const b = 8 + G.wave; G.gold += b; G.score += Math.round(50 * G.wave * G.D.mult);
     G.banner = { text: 'WAVE ' + G.wave + ' CLEARED', sub: '+' + b + ' gold', t: 0.3, good: true };
     sfx('coin');
