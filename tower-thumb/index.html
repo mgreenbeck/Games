@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b100c">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Tower Thumb">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <title>Tower Thumb</title>
 <meta property="og:title" content="Tower Thumb">
 <meta property="og:description" content="One-thumb tower defense: build, upgrade, hold the path.">
@@ -22,7 +28,7 @@ canvas{position:absolute;display:block;touch-action:none}
 <div id="nick"><div>Your name on the high-score board<input id="nickIn" maxlength="16" autocomplete="off"><button id="nickCancel" style="background:#4a5160">Cancel</button> <button id="nickOk" style="background:#2f9a36">Save</button></div></div>
 <script>
 'use strict';
-const GAME_VERSION = 'v2.0';
+const GAME_VERSION = 'v2.1';
 
 // ---------------------------------------------------------------- layout
 const W = 360, H = 720, T = 40, COLS = 9, ROWS = 15, MY = 48, MH = ROWS * T, TY = MY + MH, TH = H - TY;
@@ -571,27 +577,32 @@ function towerHead(g, type, lvl, br) {
 }
 
 // ---------------------------------------------------------------- assets
-const SPR = { en: {}, enW: {}, enF: {}, base: {}, head: {}, terrain: {} };
+const SPR = { en: {}, enW: {}, enF: {}, base: {}, head: {}, terrain: {}, thumb: {} };
 const EFRAMES = 6;
 let assetsBuilt = false;
+// Sprites are drawn the first time they're needed (not all at once on load), which keeps
+// start-up quick and memory low on phones.
+function freeCanvases(o) { for (const k in o) { const v = o[k]; if (!v) continue; if (Array.isArray(v)) v.forEach(x => { if (x && x.c) { x.c.width = 0; x.c.height = 0; } }); else if (v.width) { v.width = 0; v.height = 0; } } }
+function ensureEnemy(type) {
+  if (SPR.en[type]) return;
+  const d = ENEMIES[type], sz = (type === 'bat' || type === 'hawk') ? 50 : Math.ceil(d.r * 4.6 + 10);
+  const a = [], w = [], f2 = [];
+  for (let f = 0; f < EFRAMES; f++) {
+    const p = f / EFRAMES;
+    const s = mk(sz, sz, g => ENEMY_ART[type](g, P_TYPES.has(type) ? p : Math.sin(p * TAU)));
+    a.push(s); w.push(tinted(s, '#ffffff', 0.85)); f2.push(tinted(s, '#8fe3ff', 0.45));
+  }
+  SPR.en[type] = a; SPR.enW[type] = w; SPR.enF[type] = f2;
+}
+function ensureTower(type) {
+  if (SPR.base[type]) return;
+  const b0 = [], h0 = [];
+  for (const [l, b] of [[0, 0], [1, 0], [2, 0], [2, 1]]) { b0.push(mk(44, 44, g => towerBase(g, type, l, b))); h0.push(mk(60, 60, g => towerHead(g, type, l, b))); }
+  SPR.base[type] = b0; SPR.head[type] = h0;
+}
+function tspr(kind, type, i) { ensureTower(type); return SPR[kind][type][i]; }
 function buildAssets() {
-  for (const type in ENEMY_ART) {
-    const d = ENEMIES[type], sz = (type === 'bat' || type === 'hawk') ? 50 : Math.ceil(d.r * 4.6 + 10);
-    SPR.en[type] = []; SPR.enW[type] = []; SPR.enF[type] = [];
-    for (let f = 0; f < EFRAMES; f++) {
-      const p = f / EFRAMES;
-      const s = mk(sz, sz, g => ENEMY_ART[type](g, P_TYPES.has(type) ? p : Math.sin(p * TAU)));
-      SPR.en[type].push(s); SPR.enW[type].push(tinted(s, '#ffffff', 0.85)); SPR.enF[type].push(tinted(s, '#8fe3ff', 0.45));
-    }
-  }
-  for (const type of TORDER) {
-    SPR.base[type] = []; SPR.head[type] = [];
-    for (const [l, b] of [[0, 0], [1, 0], [2, 0], [2, 1]]) {
-      SPR.base[type].push(mk(44, 44, g => towerBase(g, type, l, b)));
-      SPR.head[type].push(mk(60, 60, g => towerHead(g, type, l, b)));
-    }
-  }
-  SPR.terrain = {};
+  for (const k of ['en', 'enW', 'enF', 'base', 'head', 'terrain']) { freeCanvases(SPR[k]); SPR[k] = {}; }
   assetsBuilt = true;
 }
 const sprIdx = t => t.lvl < 2 ? t.lvl : 2 + (t.br || 0);
@@ -681,11 +692,13 @@ function drawSpecial(g, x, y, s, th) {
   }
 }
 function strokeAll(g, P, w, col, dx, dy) { g.lineWidth = w; g.strokeStyle = col; for (const p of P) { g.beginPath(); p.pts.forEach((q, i) => i ? g.lineTo(q.x + (dx || 0), q.y + (dy || 0)) : g.moveTo(q.x + (dx || 0), q.y + (dy || 0))); g.stroke(); } }
-function getTerrain(mi) {
-  if (SPR.terrain[mi]) return SPR.terrain[mi];
+function getTerrain(mi, thumb) {
+  const cache = thumb ? SPR.thumb : SPR.terrain;
+  if (cache[mi]) return cache[mi];
+  const RS = thumb ? 0.5 : R;
   const m = MAPS[mi], th = THEMES[m.theme];
-  const c = document.createElement('canvas'); c.width = Math.ceil(W * R); c.height = Math.ceil(MH * R);
-  const g = c.getContext('2d'); g.scale(R, R); g.lineJoin = 'round'; g.lineCap = 'round';
+  const c = document.createElement('canvas'); c.width = Math.ceil(W * RS); c.height = Math.ceil(MH * RS);
+  const g = c.getContext('2d'); g.scale(RS, RS); g.lineJoin = 'round'; g.lineCap = 'round';
   const rnd = rng(4242 + mi * 7);
   g.fillStyle = th.base; g.fillRect(0, 0, W, MH);
   for (let i = 0; i < 46; i++) {
@@ -765,7 +778,7 @@ function getTerrain(mi) {
   }
   const lg = g.createLinearGradient(0, 0, W, MH); lg.addColorStop(0, 'rgba(255,250,220,0.10)'); lg.addColorStop(1, 'rgba(0,10,30,0.14)');
   g.fillStyle = lg; g.fillRect(0, 0, W, MH);
-  SPR.terrain[mi] = c;
+  cache[mi] = c;
   return c;
 }
 
@@ -1558,7 +1571,7 @@ function drawWorld() {
   }
   if (sel && sel.kind === 'tower' && sel.t.type !== 'mine') { const t = sel.t; rangeCircle(t.x, t.y, t.s.range, TOWERS[t.type].minr, t.lvl === 2 ? BRCOL[t.br] : TOWERS[t.type].color); }
 
-  for (const t of G.towers) { const s = 1 + t.pop * 0.25; dspr(SPR.base[t.type][sprIdx(t)], t.x, t.y, 0, s); }
+  for (const t of G.towers) { const s = 1 + t.pop * 0.25; dspr(tspr('base', t.type, sprIdx(t)), t.x, t.y, 0, s); }
 
   const ground = G.enemies.filter(e => !e.d.fly).sort((a, b) => a.y - b.y);
   const air = G.enemies.filter(e => e.d.fly);
@@ -1661,6 +1674,7 @@ function drawEnemy(e) {
     ctx.fillStyle = 'rgba(200,160,100,0.8)'; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + tnow * 3; circ(ctx, e.x + Math.cos(a) * 10, e.y + Math.sin(a) * 7, 2.2); ctx.fill(); }
     return;
   }
+  ensureEnemy(e.type);
   const set = e.flash > 0 ? SPR.enW : (e.slowT > 0 || e.freezeT > 0) ? SPR.enF : SPR.en;
   let y = e.y;
   if (e.d.fly) y -= 6 + Math.sin(e.bob) * 2;
@@ -1683,7 +1697,7 @@ function drawTowerHead(t) {
   if (t.type === 'tesla') ang = t.spin * 0.3;
   if (t.type === 'mine') ang = 0;
   if (t.type === 'poison') ang = t.ang + Math.PI / 2;
-  dspr(SPR.head[t.type][sprIdx(t)], hx, hy - 1, ang, s);
+  dspr(tspr('head', t.type, sprIdx(t)), hx, hy - 1, ang, s);
 }
 function drawProj(p) {
   if (p.k === 'bolt') {
@@ -1781,7 +1795,7 @@ function drawTray() {
       ctx.strokeStyle = ok ? D.color : 'rgba(255,255,255,0.12)'; ctx.globalAlpha = ok ? 0.75 : 1; ctx.lineWidth = 1.2; ctx.stroke(); ctx.globalAlpha = 1;
       ctx.save(); if (!ok) ctx.globalAlpha = 0.4;
       const sc = cw < 50 ? 0.6 : 0.72;
-      dspr(SPR.base[type][0], x + cw / 2, y + 28, 0, sc); dspr(SPR.head[type][0], x + cw / 2, y + 27, type === 'frost' ? tnow * 0.8 : 0, sc);
+      dspr(tspr('base', type, 0), x + cw / 2, y + 28, 0, sc); dspr(tspr('head', type, 0), x + cw / 2, y + 27, type === 'frost' ? tnow * 0.8 : 0, sc);
       fitText(D.name, x + cw / 2, y + 8, 9.5, '#fff', 'center', 800, 2, cw - 4);
       ctx.restore();
       fitText(String(D.cost[0]), x + cw / 2, y + h - 8, 11.5, ok ? '#ffe27a' : '#ff7a6a', 'center', 900, 2.5, cw - 4);
@@ -2000,7 +2014,7 @@ function drawTitle() {
     ctx.fillStyle = cg; rr(ctx, x, y, w, h, 14); ctx.fill();
     ctx.strokeStyle = un ? THEMES[m.theme].edge : 'rgba(255,255,255,0.1)'; ctx.globalAlpha = un ? 0.55 : 1; ctx.lineWidth = 1.4; ctx.stroke(); ctx.globalAlpha = 1;
     ctx.save(); rr(ctx, x + 6, y + 6, 62, h - 12, 9); ctx.clip();
-    ctx.drawImage(getTerrain(i), 0, 80, W, 260, x + 6, y + 6, 62 * 1.2, (h - 12) * 1.6);
+    ctx.drawImage(getTerrain(i, true), 0, 80, W, 260, x + 6, y + 6, 62 * 1.2, (h - 12) * 1.6);
     ctx.restore();
     fitText(m.name, x + 78, y + 17, 15, '#fff', 'left', 900, 3, 170);
     ctx.font = F(900, 9); const dw = ctx.measureText(m.diff.toUpperCase()).width + 14;
@@ -2028,7 +2042,7 @@ function drawTitle() {
   glossyButton(16, dy, W - 32, 56, '#b06aff', '#4a1a8a', null);
   text('DAILY CHALLENGE', 30, dy + 16, 15, '#fff', 'left', 900, 3);
   fitText(MAPS[dc.mi].name + ' · ' + DMODS[dc.mod].name + ' · 15 waves', 30, dy + 34, 10.5, '#f0e0ff', 'left', 700, 2, 230);
-  ctx.save(); dc.towers.forEach((t, i) => { dspr(SPR.base[t][0], 36 + i * 22, dy + 47, 0, 0.42); dspr(SPR.head[t][0], 36 + i * 22, dy + 47, 0, 0.42); }); ctx.restore();
+  ctx.save(); dc.towers.forEach((t, i) => { dspr(tspr('base', t, 0), 36 + i * 22, dy + 47, 0, 0.42); dspr(tspr('head', t, 0), 36 + i * 22, dy + 47, 0, 0.42); }); ctx.restore();
   const today = save.daily.key === dc.key ? save.daily.best : 0;
   text(today ? fmt(today) : 'PLAY', W - 50, dy + 22, today ? 15 : 17, '#ffe27a', 'center', 900, 3);
   text(today ? 'today\'s best' : DMODS[dc.mod].desc.length > 20 ? '' : '', W - 50, dy + 40, 9, '#f0e0ff', 'center', 700, 2);
@@ -2048,7 +2062,7 @@ function drawDailyInfo(dc) {
   const rows = [['Map', MAPS[dc.mi].name], ['Rule', DMODS[dc.mod].name], ['', DMODS[dc.mod].desc], ['Waves', '15 · Hard enemies']];
   rows.forEach(([a, b], i) => { text(a, 50, 240 + i * 24, 12, '#ffd54a', 'left', 900); fitText(b, 110, 240 + i * 24, 13, '#fff', 'left', 700, 0, 210); });
   text('Towers you can use', W / 2, 344, 12, '#ffd54a', 'center', 900);
-  dc.towers.forEach((t, i) => { const x = W / 2 + (i - (dc.towers.length - 1) / 2) * 62; dspr(SPR.base[t][0], x, 380, 0, 0.9); dspr(SPR.head[t][0], x, 379, 0, 0.9); text(TOWERS[t].name, x, 406, 11, '#fff', 'center', 800, 2); });
+  dc.towers.forEach((t, i) => { const x = W / 2 + (i - (dc.towers.length - 1) / 2) * 62; dspr(tspr('base', t, 0), x, 380, 0, 0.9); dspr(tspr('head', t, 0), x, 379, 0, 0.9); text(TOWERS[t].name, x, 406, 11, '#fff', 'center', 800, 2); });
   const today = save.daily.key === dc.key ? save.daily.best : 0;
   text(today ? 'Your best today: ' + fmt(today) : 'You haven\'t played today\'s yet', W / 2, 432, 12, 'rgba(255,255,255,0.8)', 'center', 700);
   glossyButton(50, 452, 260, 52, '#b06aff', '#4a1a8a', 'START'); btn(50, 452, 260, 52, () => { overlay = null; startGame(dc.mi, dc.di, dc); });
@@ -2116,6 +2130,7 @@ function startGame(mi, di, daily) {
   muteDemo = false; overlay = null;
   G = newGame(mi, di || 0, false, daily);
   screen = 'play';
+  for (const k in SPR.terrain) if (+k !== mi && +k !== 0) { freeCanvases({ x: SPR.terrain[k] }); delete SPR.terrain[k]; }
   getTerrain(mi);
 }
 function toTitle() { overlay = null; screen = 'title'; setupDemo(); muteDemo = true; sfx('click'); }
@@ -2148,22 +2163,32 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && scr
 document.addEventListener('gesturestart', e => e.preventDefault());
 
 // ---------------------------------------------------------------- loop
+let CR = 2; // canvas pixel scale (R is the sprite/terrain detail scale)
 function resize() {
-  const vw = window.innerWidth, vh = window.innerHeight;
-  const sc = Math.min(vw / W, vh / H);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  const nR = Math.max(1, sc * dpr);
+  const vw = window.innerWidth || document.documentElement.clientWidth || W, vh = window.innerHeight || document.documentElement.clientHeight || H;
+  const sc = Math.min(vw / W, vh / H) || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const nR = clamp(sc * dpr, 1, 2.5);
   cv.style.width = W * sc + 'px'; cv.style.height = H * sc + 'px';
   cv.style.left = (vw - W * sc) / 2 + 'px'; cv.style.top = (vh - H * sc) / 2 + 'px';
-  cv.width = Math.round(W * nR); cv.height = Math.round(H * nR);
-  if (!assetsBuilt || Math.abs(nR - R) > 0.05) { R = nR; buildAssets(); darkC = null; }
+  const pw = Math.round(W * nR), ph = Math.round(H * nR);
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  CR = nR;
+  // only redraw the art when the size changes a lot (not on every address-bar wiggle)
+  if (!assetsBuilt || Math.abs(nR - R) / R > 0.3) { R = nR; buildAssets(); darkC = null; }
 }
-window.addEventListener('resize', resize);
+let resizeT = 0;
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 150); });
+window.addEventListener('orientationchange', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 300); });
 resize();
 setupDemo(); muteDemo = true;
 
 let last = performance.now(), acc = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
+  try { step(now); } catch (err) { console.error(err); }
+}
+function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; tnow += dt;
   for (const c of clouds) { c.x += c.v * dt; if (c.x - c.r * 1.5 > W) { c.x = -c.r * 1.5; c.y = Math.random() * MH; } }
   if (screen !== 'play') { acc += dt; let n = 0; while (acc >= STEP && n++ < 4) { update(STEP); acc -= STEP; } }
@@ -2172,14 +2197,13 @@ function frame(now) {
     while (acc >= STEP && n++ < 12) { update(STEP); acc -= STEP; }
     if (n >= 12) acc = 0;
   } else acc = 0;
-  ctx.setTransform(R, 0, 0, R, 0, 0);
+  ctx.setTransform(CR, 0, 0, CR, 0, 0);
   ctx.fillStyle = G.th.bg; ctx.fillRect(0, 0, W, H);
   document.body.style.background = G.th.bg;
   UI = [];
   if (screen === 'title') drawTitle();
   else if (screen === 'scores') drawScores();
   else { drawWorld(); drawBossBar(); drawBanner(); drawHint(); drawHUD(); drawTray(); drawOverlay(); }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
